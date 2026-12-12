@@ -6,6 +6,7 @@ import type {
   OntologyViewerInstance,
   OntologyViewerManager,
   OntologyViewerOptions,
+  TriplesMode,
   ViewMode,
 } from "./types";
 import type { Locale } from "./locale";
@@ -19,6 +20,7 @@ export type {
   OntologyViewerManager,
   OntologyViewerOptions,
   ViewerStatus,
+  TriplesMode,
   ViewMode,
 } from "./types";
 export type { Locale } from "./locale";
@@ -128,7 +130,10 @@ function resolveOptions(element: HTMLElement, options: OntologyViewerOptions): O
     locale: validLocale(options.locale) ?? validLocale(data.locale) ?? "auto",
     layout: validLayout(options.layout) ?? validLayout(data.layout) ?? "fcose",
     defaultView: validView(options.defaultView) ?? validView(data.defaultView) ?? "schema",
-    compactTriples: options.compactTriples ?? parseBoolean(data.compactTriples) ?? true,
+    triplesMode: validTriplesMode(options.triplesMode)
+      ?? validTriplesMode(data.triplesMode)
+      ?? legacyTriplesMode(options.compactTriples ?? parseBoolean(data.compactTriples))
+      ?? "explore",
     baseIri: safeBaseIri(optionBaseIri ?? data.baseIri, element.ownerDocument.baseURI),
     storageKey: safeStorageKey(options.storageKey ?? data.storageKey),
     injectStyles: options.injectStyles,
@@ -184,6 +189,17 @@ function validLayout(value: unknown): LayoutName | undefined {
 }
 function validView(value: unknown): ViewMode | undefined {
   return value === "schema" || value === "triples" ? value : undefined;
+}
+function validTriplesMode(value: unknown): TriplesMode | undefined {
+  return value === "explore" || value === "all" ? value : undefined;
+}
+/**
+ * The deprecated `compactTriples` (0.2.0): turning compaction off asked for
+ * every triple, which is now the All mode. Turning it on asks for nothing the
+ * default does not already give.
+ */
+function legacyTriplesMode(compact: boolean | undefined): TriplesMode | undefined {
+  return compact === false ? "all" : undefined;
 }
 
 const ontologyviewer = { initialize, render, getInstance };

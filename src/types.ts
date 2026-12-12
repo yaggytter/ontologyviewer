@@ -2,6 +2,11 @@ import type { Locale } from "./locale";
 import type { Theme } from "./theme";
 
 export type ViewMode = "schema" | "triples";
+/**
+ * How the triples view draws: `explore` starts from one root and grows by
+ * expanding nodes; `all` draws every parsed triple at once.
+ */
+export type TriplesMode = "explore" | "all";
 export type LayoutName = "fcose" | "dagre";
 export type ViewerStatus = "loading" | "ready" | "error" | "empty" | "destroyed";
 
@@ -24,8 +29,13 @@ export interface OntologyViewerOptions {
   /** Initial graph view. */
   defaultView?: ViewMode;
   /**
-   * In the triples view, fold leaf annotation nodes (literals and standard
-   * vocabulary terms) into the nodes that point at them. Default: true.
+   * How the triples view draws: `explore` (default) starts from one root and
+   * grows as nodes are expanded; `all` draws every parsed triple.
+   */
+  triplesMode?: TriplesMode;
+  /**
+   * @deprecated Since 0.3.0. Use `triplesMode`. `false` maps to
+   * `triplesMode: "all"`; `true` has no effect.
    */
   compactTriples?: boolean;
   /** Base IRI used when the Turtle source has no @base directive. */

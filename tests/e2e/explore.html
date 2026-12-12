@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>E2E explore</title></head>
+<body>
+<label>Host page input <input id="host-input"></label>
+<pre id="explore" class="ontologyviewer" data-height="560px" data-theme="light" data-locale="en" data-default-view="triples">
+@prefix : &lt;https://example.org/people#&gt; .
+@prefix owl: &lt;http://www.w3.org/2002/07/owl#&gt; .
+@prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; .
+:Person a owl:Class ; rdfs:label "Person"@en, "人"@ja .
+:knows a owl:ObjectProperty ; rdfs:label "knows" ; rdfs:domain :Person ; rdfs:range :Person .
+:alice a :Person ; rdfs:label "Alice" ; :age 30 ; :knows :bob , :carol .
+:bob a :Person ; rdfs:label "Bob" ; :knows :dave .
+:carol a :Person ; rdfs:label "Carol" .
+:dave a :Person ; rdfs:label "Dave" .
+:hub rdfs:label "Hub" ; :has :i1 , :i2 , :i3 , :i4 , :i5 , :i6 , :i7 , :i8 , :i9 , :i10 .
+</pre>
+<pre id="japanese" class="ontologyviewer" data-height="420px" data-locale="ja" data-triples-mode="all">
+@prefix : &lt;https://example.org/people#&gt; .
+@prefix owl: &lt;http://www.w3.org/2002/07/owl#&gt; .
+@prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; .
+:Person a owl:Class ; rdfs:label "Person"@en, "人"@ja ; rdfs:comment "A human."@en, "人間。"@ja .
+</pre>
+<script type="module">
+import ontologyviewer from "../../dist/ontologyviewer.esm.mjs";
+const manager = ontologyviewer.initialize({ startOnLoad: true });
+await manager.ready;
+window.explore = {
+  instance: () => ontologyviewer.getInstance(document.querySelector("#explore")),
+};
+document.documentElement.dataset.ready = "true";
+</script>
+</body>
+</html>

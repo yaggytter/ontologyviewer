@@ -1,0 +1,276 @@
+import type { Messages } from "../locale";
+import type { OntologyGraph } from "../rdf/graphModel";
+import type { TriplesMode, ViewMode } from "../types";
+import type { ExplorationDom } from "../ui/dom";
+import {
+  buildExplorationIndex,
+  EMPTY_VIEW,
+  explorationCandidates,
+  exploreView,
+  neighborGroups,
+  type ExplorationIndex,
+  type ExploredView,
+} from "./exploreTriples";
+import {
+  emptySession,
+  expandNode,
+  GROUP_ID_PREFIX,
+  pruneSession,
+  setExplorationRoot,
+  stepBackExploration,
+  type ExplorationOutcome,
+  type ExplorationSession,
+} from "./exploration";
+import { renderConnections, renderExplorationStart } from "./explorationPanels";
+
+/** How many roots the start list offers before the filter narrows it. */
+const MAX_CANDIDATES = 40;
+
+export interface ExplorationControllerDeps {
+  elements: ExplorationDom;
+  messages: Messages;
+  initialMode: TriplesMode;
+  /** The view on screen (the schema view falls back to triples when empty). */
+  getRenderedView: () => ViewMode;
+  inspector: HTMLElement;
+  /** Empties the Inspector (keeping its close button) and shows it. */
+  resetInspector: () => void;
+  /** The mode or the schema-statements switch changed: redraw from scratch. */
+  onModeChange: () => void;
+  /** The exploration moved (root, expansion, back): patch the drawing. */
+  onExplorationChange: () => void;
+}
+
+export interface ExplorationController {
+  /** Wires the toolbar controls; they stop listening when `signal` aborts. */
+  install: (signal: AbortSignal) => void;
+  setGraph: (graph: OntologyGraph) => void;
+  triplesMode: () => TriplesMode;
+  isExploring: () => boolean;
+  /** How many elements the exploration could draw in this document. */
+  explorableCount: () => number;
+  /** Whether the exploration could draw `id` in this document. */
+  isExplorable: (id: string) => boolean;
+  view: () => ExploredView;
+  select: (id: string | undefined) => void;
+  /** The node whose connections the Inspector lists. */
+  selectedId: () => string | undefined;
+  pickRoot: (id: string) => void;
+  /** A toolbar search hit: roots the first of `ids` that can be explored, or opens the start list filtered by `label`. */
+  rootFromSearch: (ids: readonly string[], label: string) => void;
+  expand: (id: string) => void;
+  back: () => void;
+  /** Closes the start list opened over a drawing; true when there was one to close. */
+  closeStart: () => boolean;
+  /** Shows or hides the toolbar controls and the start list, and refills the Inspector. */
+  refreshChrome: () => void;
+}
+
+/**
+ * Owns the triples view's exploration: the drawing mode, the schema-statements
+ * switch, the session with its history, and the start and connections lists.
+ * The viewer only draws what `view()` returns.
+ */
+export function createExplorationController(deps: ExplorationControllerDeps): ExplorationController {
+  const el = deps.elements;
+  const { messages } = deps;
+  let triplesMode: TriplesMode = deps.initialMode;
+  let showSchemaStatements = false;
+  let session: ExplorationSession = emptySession();
+  let graph: OntologyGraph = { nodes: [], edges: [] };
+  let index: ExplorationIndex = buildExplorationIndex(graph, { showSchemaStatements });
+  let currentView: ExploredView = EMPTY_VIEW;
+  let selectedId: string | undefined;
+  let query = "";
+  /** The start list opened over a drawing; it changes nothing until a root is picked. */
+  let startOpen = false;
+
+  const context = () => ({ view: deps.getRenderedView(), triplesMode });
+  const isExploring = (): boolean => deps.getRenderedView() === "triples" && triplesMode === "explore";
+
+  const reindex = (): void => {
+    index = buildExplorationIndex(graph, { showSchemaStatements });
+    currentView = exploreView(index, session.current);
+    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+  };
+
+  const apply = (outcome: ExplorationOutcome): void => {
+    if (!outcome.ok || outcome.session === session) return;
+    session = outcome.session;
+    currentView = exploreView(index, session.current);
+    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+    deps.onExplorationChange();
+    refreshChrome();
+  };
+
+  /**
+   * The list is rebuilt after each step, which drops the focused button. Put
+   * focus on the selected node's heading so a keyboard user carries on from
+   * the list instead of the top of the page.
+   */
+  const focusList = (): void => {
+    deps.inspector.querySelector<HTMLElement>(".ov-exploration-title")?.focus({ preventScroll: true });
+  };
+
+  const pickRoot = (id: string): void => {
+    const outcome = setExplorationRoot(session, context(), id, (candidate) => index.nodes.has(candidate));
+    if (!outcome.ok) return;
+    selectedId = id;
+    startOpen = false;
+    if (outcome.session === session) {
+      // Same root, nothing to undo: still bring the canvas selection along.
+      deps.onExplorationChange();
+    } else {
+      apply(outcome);
+    }
+    refreshChrome();
+  };
+
+  const pickRootFromList = (id: string): void => {
+    pickRoot(id);
+    focusList();
+  };
+
+  const expand = (id: string): void => {
+    // A node with nothing behind it has nothing to add: skip, so clicking it
+    // to read its connections leaves no empty step for Back.
+    const node = currentView.nodes.find((n) => n.id === id);
+    if (node && node.hiddenNeighborCount === 0) return;
+    const drawn = (candidate: string): boolean =>
+      currentView.nodes.some((n) => n.id === candidate) || currentView.groups.some((g) => g.id === candidate);
+    apply(expandNode(session, context(), id, drawn));
+  };
+
+  /** Expanding from the connections list also selects the node, so its list follows. */
+  const expandFromList = (id: string): void => {
+    if (!id.startsWith(GROUP_ID_PREFIX)) selectedId = id;
+    expand(id);
+    renderSide();
+    focusList();
+  };
+
+  const renderStart = (): void => {
+    renderExplorationStart(
+      el.startOverlay,
+      messages,
+      { query, candidates: explorationCandidates(index, query, MAX_CANDIDATES) },
+      {
+        onQuery: (next) => {
+          query = next;
+          renderStart();
+        },
+        onPickRoot: pickRootFromList,
+      },
+    );
+  };
+
+  const renderSide = (): void => {
+    deps.resetInspector();
+    const container = deps.inspector;
+    const heading = container.ownerDocument.createElement("h4");
+    heading.className = "ov-inspector-section";
+    heading.textContent = messages.explorationConnectionsTitle;
+    container.appendChild(heading);
+    const node = currentView.nodes.find((n) => n.id === selectedId);
+    renderConnections(
+      container,
+      messages,
+      node,
+      node ? neighborGroups(index, node.id) : [],
+      { onPickRoot: pickRootFromList, onExpand: expandFromList },
+      {
+        neighbor: (id) => currentView.nodes.find((n) => n.id === id),
+        collapsedCount: (id) => currentView.groups.find((g) => g.id === id)?.count ?? 0,
+      },
+    );
+  };
+
+  function refreshChrome(): void {
+    const inTriples = deps.getRenderedView() === "triples";
+    const exploring = isExploring();
+    el.modeGroup.hidden = !inTriples;
+    el.exploreButton.classList.toggle("active", triplesMode === "explore");
+    el.allButton.classList.toggle("active", triplesMode === "all");
+    el.exploreButton.setAttribute("aria-pressed", String(triplesMode === "explore"));
+    el.allButton.setAttribute("aria-pressed", String(triplesMode === "all"));
+    el.backButton.hidden = !exploring;
+    el.backButton.disabled = session.history.length === 0;
+    el.startButton.hidden = !exploring || currentView.nodes.length === 0;
+    el.startButton.setAttribute("aria-pressed", String(startOpen));
+    el.schemaToggle.hidden = !exploring;
+    el.schemaCheckbox.checked = showSchemaStatements;
+    const showStart = exploring && (startOpen || currentView.nodes.length === 0);
+    const wasHidden = el.startOverlay.hidden;
+    el.startOverlay.hidden = !showStart;
+    if (showStart) {
+      renderStart();
+      // Only when the reader asked for the list: an embed must not take focus
+      // from the page on load just because nothing is drawn yet.
+      if (wasHidden && startOpen) el.startOverlay.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    }
+    if (exploring) renderSide();
+  }
+
+  const setMode = (mode: TriplesMode): void => {
+    if (mode === triplesMode) return;
+    triplesMode = mode;
+    selectedId = undefined;
+    startOpen = false;
+    deps.onModeChange();
+    refreshChrome();
+  };
+
+  return {
+    install(signal: AbortSignal): void {
+      el.exploreButton.addEventListener("click", () => setMode("explore"), { signal });
+      el.allButton.addEventListener("click", () => setMode("all"), { signal });
+      el.backButton.addEventListener("click", () => apply(stepBackExploration(session)), { signal });
+      el.startButton.addEventListener("click", () => {
+        startOpen = !startOpen;
+        refreshChrome();
+      }, { signal });
+      el.schemaCheckbox.addEventListener("change", () => {
+        showSchemaStatements = el.schemaCheckbox.checked;
+        reindex();
+        deps.onModeChange();
+        refreshChrome();
+      }, { signal });
+    },
+    setGraph(next: OntologyGraph): void {
+      graph = next;
+      index = buildExplorationIndex(graph, { showSchemaStatements });
+      session = pruneSession(session, (id) => index.nodes.has(id));
+      reindex();
+    },
+    triplesMode: () => triplesMode,
+    isExploring,
+    explorableCount: () => index.nodes.size,
+    isExplorable: (id) => index.nodes.has(id),
+    view: () => currentView,
+    select(id: string | undefined): void {
+      selectedId = id;
+      if (isExploring()) renderSide();
+    },
+    selectedId: () => selectedId,
+    pickRoot,
+    rootFromSearch(ids: readonly string[], label: string): void {
+      const target = ids.find((id) => index.nodes.has(id));
+      if (target) {
+        pickRoot(target);
+        return;
+      }
+      query = label;
+      startOpen = true;
+      refreshChrome();
+    },
+    expand,
+    back: () => apply(stepBackExploration(session)),
+    closeStart(): boolean {
+      if (!startOpen) return false;
+      startOpen = false;
+      refreshChrome();
+      return true;
+    },
+    refreshChrome,
+  };
+}
