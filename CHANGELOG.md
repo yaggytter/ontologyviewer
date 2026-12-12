@@ -2,6 +2,29 @@
 
 All notable changes to `ontologyviewer` are recorded here. The format follows Keep a Changelog and Semantic Versioning.
 
+## [Unreleased]
+
+This release follows the triples view of the Ontology-Driven Development VS Code extension 0.9.0, and its display-language labels.
+
+### Added
+
+- **The Triples view explores by default.** It no longer draws every triple at once. Pick a starting element from a list of the best-connected ones, by name, or from the toolbar search. The view draws that element and what is one edge away. Click a node (or select it and press Enter) to expand it. **Back**, Backspace or Alt+← undoes a step. Keys are heard on the viewer only, never while typing in a field, so host pages and other viewers are unaffected.
+- **Cards instead of value nodes.** Literals and standard-vocabulary values are rows on their subject's card, and `rdf:type` is a type chip. Pressing a chip for a class the document declares makes that class the starting element. More than 8 edges with the same predicate and direction collapse into "+N more".
+- **Schema statements are hidden** (`rdfs:domain`, `rdfs:range`, `rdfs:subClassOf`, `rdfs:subPropertyOf`) unless **Schema statements** is on. The Schema view remains the place to read the schema.
+- **Connections list.** In the Explore mode the Inspector lists the selected node's types, values and connections by predicate. Each row can become the starting element, a drawn neighbor can be expanded, and a "+N" group can be opened, so the view can be explored with the keyboard alone.
+- **Layout.** The first drawing places neighbors on rings around the starting element. Later steps keep drawn nodes where they are and place only the new ones. With `storageKey`, positions are saved under a separate `explore` key.
+- **All** mode draws every parsed triple, as the triples view did before. `triplesMode: "all"` / `data-triples-mode="all"` starts there.
+- **Labels in the viewer's language.** When a class or property has labels or comments in several languages (`rdfs:label "Component"@en, "部品"@ja`), the Schema and Triples views show the one matching `locale` — or, for `auto`, the browser's language — then an untagged one, then English. Previously the last one in the document was shown. Documents without language tags render exactly as before.
+
+### Changed
+
+- `exportPng()` rejects when nothing is drawn (the Explore mode before a starting element is chosen), and the toolbar's export button is disabled then.
+- Individuals in the triples view have their own colour.
+
+### Deprecated
+
+- `compactTriples` and `data-compact-triples`. The Explore mode replaces the **Compact** toggle, which is removed. `false` still starts the triples view in the All mode; `true` has no effect.
+
 ## [0.2.0] — 2026-09-06
 
 ### Added

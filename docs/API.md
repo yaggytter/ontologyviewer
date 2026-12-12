@@ -38,7 +38,7 @@ The default scanner accepts both `<pre class="ontologyviewer">` and inert `<scri
 | `locale` | `auto`, `en`, `ja` | `auto` |
 | `layout` | `fcose`, `dagre` | `fcose` |
 | `defaultView` | `schema`, `triples` | `schema` |
-| `compactTriples` | boolean | `true` |
+| `triplesMode` | `explore`, `all` | `explore` |
 | `baseIri` | absolute or relative IRI | `document.baseURI` |
 | `storageKey` | non-empty string, max 200 characters | persistence off |
 | `injectStyles` | boolean | `true` |
@@ -47,6 +47,10 @@ The default scanner accepts both `<pre class="ontologyviewer">` and inert `<scri
 | `onSelectionChange` | `(id | undefined) => void` | — |
 
 `baseIRI` remains as a deprecated alias for `baseIri`.
+
+`compactTriples` (0.2.0) is deprecated: the Explore mode replaced the Compact toggle. `compactTriples: false` and `data-compact-triples="false"` still start the triples view in the All mode; `true` has no effect. `triplesMode` and `data-triples-mode` take precedence.
+
+With `storageKey`, node positions are saved per drawing: `schema`, `triples` (the All mode, the same key as before 0.3.0) and `explore`. The Explore mode keeps the position of every node it has drawn, so a node walked to earlier returns to where it was left.
 
 ## Instance
 
@@ -57,11 +61,11 @@ The default scanner accepts both `<pre class="ontologyviewer">` and inert `<scri
 - `update(turtle): Promise<void>` — reparses and re-renders. Invalid input replaces the graph with an error; a later valid update recovers.
 - `fit(): void`
 - `runLayout(name?): void`
-- `exportPng(): Promise<Blob>`
+- `exportPng(): Promise<Blob>` — rejects when nothing is drawn, such as the Explore mode before a starting element is chosen.
 - `destroy(): void` — idempotent; releases Cytoscape, observers, media listeners, DOM listeners, timers, and map references.
 
 Methods other than `destroy()` throw after destruction.
 
 ## Element attributes
 
-`data-height`, `data-theme`, `data-locale`, `data-layout`, `data-default-view`, `data-base-iri`, and `data-storage-key` map to the corresponding options. Explicit API options take precedence.
+`data-height`, `data-theme`, `data-locale`, `data-layout`, `data-default-view`, `data-triples-mode`, `data-base-iri`, and `data-storage-key` map to the corresponding options. Explicit API options take precedence.

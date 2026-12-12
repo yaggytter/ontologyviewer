@@ -4,6 +4,12 @@
 
 Use `theme: "auto"` to follow `prefers-color-scheme`; live OS theme changes are observed and released by `destroy()`. `locale: "auto"` selects Japanese for `ja-*` browser locales and English otherwise.
 
+The locale also picks among language-tagged `rdfs:label`, `skos:prefLabel` and `rdfs:comment` values. With `locale: "en"` or `"ja"` that language is preferred; with `"auto"` the browser's full language tag is, so a German reader sees `@de` labels even though the toolbar is in English. The order is the exact tag, the same primary subtag (`en-GB` for `en-US`), an untagged value, English, then the last value in the document.
+
+## Triples view keyboard
+
+In the Explore mode, keys are heard on the viewer itself, never on the host page: Enter expands the selected node, Backspace or Alt+← goes back, and Escape closes a start list opened over a drawing. None of them act while focus is in a text field. Click the diagram, or Tab to it, to give it focus.
+
 Viewer CSS is scoped below `.ontologyviewer-root`. Override tokens without targeting internal DOM:
 
 ```css
