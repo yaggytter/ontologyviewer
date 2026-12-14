@@ -79,7 +79,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.0",
-    "@types/cytoscape": "3.21.9",
+    "@types/cytoscape": "3.31.0",
     "@types/n3": "1.26.6",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
