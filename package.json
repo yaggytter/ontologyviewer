@@ -72,7 +72,7 @@
   "packageManager": "npm@11.5.1",
   "dependencies": {
     "cytoscape": "3.35.1",
-    "cytoscape-dagre": "2.5.0",
+    "cytoscape-dagre": "4.1.0",
     "cytoscape-fcose": "2.2.0",
     "n3": "1.26.0"
   },
