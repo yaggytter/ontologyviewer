@@ -4,6 +4,9 @@
 
 Use Node.js 22 or newer (CI tests 22, 24 and 26) and the committed lockfile. The repository's `.npmrc` sets `ignore-scripts=true`, so `npm ci` never runs dependency install scripts; keep it that way.
 
+- **Registry proxies.** If you install through a registry proxy (set in `~/.npmrc`), npm writes the proxy's URLs into `package-lock.json`. `npm run verify` rejects them; run `node scripts/check-lockfile.mjs --fix` before committing. Installs still go through your proxy.
+- **Two TypeScripts.** `npm run typecheck` and the declaration build use TypeScript 7 (`@typescript/native`). The `typescript` 6 package is there only for typescript-eslint's parser; do not upgrade it to 7 until typescript-eslint supports it.
+
 ```bash
 npm ci
 npx playwright install chromium firefox webkit
