@@ -174,6 +174,21 @@ test("All draws every triple and Explore comes back where it was", async ({ page
   await expect.poll(async () => (await readGraph(root)).rootId).toBe(`${P}alice`);
 });
 
+test("All draws every edge, with every node taking up space", async ({ page }) => {
+  // Regression: with cytoscape 3.35 and `width: "label"`, whole groups of nodes
+  // counted as zero-sized, so none of their edges were drawn.
+  const root = viewer(page);
+  await root.locator(".ov-btn-all").click();
+  await expect(root.locator(".ov-btn-all")).toHaveAttribute("aria-pressed", "true");
+  const counts = () => root.locator(".ov-graph").evaluate((element) => {
+    const cy = Reflect.get(element, "_cyreg").cy;
+    const hidden = (items: Array<{ visible(): boolean }>) => items.filter((item) => !item.visible()).length;
+    return { edges: cy.edges().length, hiddenEdges: hidden(cy.edges().toArray()), hiddenNodes: hidden(cy.nodes().toArray()) };
+  });
+  await expect.poll(async () => (await counts()).edges).toBeGreaterThan(20);
+  expect(await counts()).toMatchObject({ hiddenEdges: 0, hiddenNodes: 0 });
+});
+
 test("the explore controls appear only in the triples view", async ({ page }) => {
   const root = viewer(page);
   await root.locator(".ov-btn-schema").click();
