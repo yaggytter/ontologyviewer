@@ -50,8 +50,10 @@ await manager.ready;
 ## 機能
 
 - datatype property、アイコン、色指定、cardinality、推論関係、統計、凡例、読み取り専用Inspectorを備えたSchemaカード。
-- Triples表示、検索、近傍focus、pan、zoom、fit、fCoSE/Dagre、node移動、PNG出力。
-- Triples表示の簡約（既定で有効）。ラベル・コメント・標準語彙の用語を、それを参照しているノードに畳み込みます。1182トリプルのスキーマオントロジーで箱が3分の1、エッジが70%減りました。ツールバーのトグルで展開でき、`compactTriples: false` または `data-compact-triples="false"` で最初から展開状態にできます。
+- Triples表示は、起点から探索する表示が既定です。つながりの多い順に起点の候補を出し、選んだ要素（ツールバーの検索結果も可）と、辺1本でつながる要素を描きます。ノードをクリックするか、選んで Enter を押すと、その先を広げます。**戻る**、Backspace、Alt+← で直前の操作を取り消せます。リテラルと標準語彙の値は主語のカードに行として書き、`rdf:type` は型の札にします。同じ述語の辺が8本を超えると「ほか N 件」にまとめ、`rdfs:domain`／`range`／`subClassOf`／`subPropertyOf` の辺は **スキーマの文** をオンにするまで描きません。インスペクターには選んだノードのつながりを述語ごとに並べるので、キーボードだけでも探索できます。
+- **すべて** にすると、パースしたトリプルを全部描きます。最初からこの表示にするには `triplesMode: "all"` または `data-triples-mode="all"` を指定します。
+- 検索、近傍focus、pan、zoom、fit、fCoSE/Dagre、node移動、PNG出力。
+- 言語タグ付きのラベルとコメント（`rdfs:label "Component"@en, "部品"@ja`）は、ビューワーの言語に合うものを表示します。`locale` を指定すればその言語、`auto` ならブラウザーの言語です。言語タグのない文書の表示は変わりません。
 - 1ページ内の複数Viewerを完全に分離。
 - 英語・日本語UIとlight/darkテーマの自動追従。
 - `storageKey` を指定した場合だけ、有効値を検査してレイアウトを `localStorage` に保存。
@@ -70,7 +72,7 @@ await manager.ready;
   data-locale="ja"
   data-layout="dagre"
   data-default-view="schema"
-  data-compact-triples="true"
+  data-triples-mode="explore"
   data-base-iri="https://example.org/base/"
   data-storage-key="harbor-market"
 >...</script>
@@ -85,7 +87,7 @@ const source = document.querySelector<HTMLElement>("#ontology")!;
 const instance = ontologyviewer.render(source, {
   baseIri: "https://example.org/base/",
   defaultView: "schema",
-  compactTriples: true,
+  triplesMode: "explore", // すべて描くなら "all"
   layout: "fcose",
   storageKey: "example-layout", // 省略すると保存しない
   onError(error) {

@@ -50,8 +50,10 @@ await manager.ready;
 ## Features
 
 - Schema cards with datatype properties, icons, color hints, cardinality, inferred-relation styling, statistics, legend, and read-only Inspector.
-- Raw Triples view, search, neighborhood focus, pan, zoom, fit, fCoSE/Dagre layouts, node dragging, and PNG export.
-- Compact Triples view (on by default): labels, comments, and standard vocabulary terms are folded into the nodes that reference them, which removed two thirds of the boxes and 70% of the edges on a 1182-triple schema ontology. A toolbar toggle expands them again; set `compactTriples: false` or `data-compact-triples="false"` to start expanded.
+- Triples view that explores from a starting element (default). It lists the best-connected elements to start from; pick one, or a toolbar search hit, and it draws that element and what is one edge away. Click a node (or select it and press Enter) to expand it; **Back**, Backspace or Alt+← undoes a step. Literal values and standard-vocabulary values are rows on their subject's card, `rdf:type` is a type chip, more than 8 edges with the same predicate collapse into "+N more", and `rdfs:domain`/`range`/`subClassOf`/`subPropertyOf` edges stay hidden unless **Schema statements** is on. The Inspector lists the selected node's connections by predicate, so the graph can be explored with the keyboard alone.
+- **All** mode draws every parsed triple at once. Set `triplesMode: "all"` or `data-triples-mode="all"` to start there.
+- Search, neighborhood focus, pan, zoom, fit, fCoSE/Dagre layouts, node dragging, and PNG export.
+- Language-tagged labels and comments (`rdfs:label "Component"@en, "部品"@ja`) are shown in the viewer's language: an explicit `locale`, or the browser's language for `auto`. Untagged documents render as before.
 - Multiple isolated viewers in one document.
 - English and Japanese UI; automatic light/dark theme tracking.
 - Optional, validated `localStorage` layout persistence.
@@ -70,7 +72,7 @@ await manager.ready;
   data-locale="ja"
   data-layout="dagre"
   data-default-view="schema"
-  data-compact-triples="true"
+  data-triples-mode="explore"
   data-base-iri="https://example.org/base/"
   data-storage-key="harbor-market"
 >...</script>
@@ -85,7 +87,7 @@ const source = document.querySelector<HTMLElement>("#ontology")!;
 const instance = ontologyviewer.render(source, {
   baseIri: "https://example.org/base/",
   defaultView: "schema",
-  compactTriples: true,
+  triplesMode: "explore", // or "all" to draw every triple
   layout: "fcose",
   storageKey: "example-layout", // omit to disable persistence
   onError(error) {

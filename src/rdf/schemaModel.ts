@@ -3,8 +3,9 @@
  * Simplified from the VS Code extension's schemaModel.ts; retains the
  * same structural output (SchemaModel) without editing support.
  */
-import type { Quad } from "n3";
+import type { Literal, Quad } from "n3";
 import { localName, findOverrideLiteral } from "./opExtensions";
+import { pickByLanguage } from "./labelLanguage";
 import {
   assignRelationalAppearance,
   colorOverrideFor,
@@ -120,11 +121,11 @@ interface QuadIndex {
   commentOf: Map<string, string>;
 }
 
-function buildIndex(quads: Quad[]): QuadIndex {
+function buildIndex(quads: Quad[], preferredLanguage?: string): QuadIndex {
   const typesOf = new Map<string, Set<string>>();
-  const labelOf = new Map<string, string>();
-  const prefLabelOf = new Map<string, string>();
-  const commentOf = new Map<string, string>();
+  const labels = new Map<string, Literal[]>();
+  const prefLabels = new Map<string, Literal[]>();
+  const comments = new Map<string, Literal[]>();
 
   for (const quad of quads) {
     if (quad.subject.termType !== "NamedNode") continue;
@@ -133,14 +134,22 @@ function buildIndex(quads: Quad[]): QuadIndex {
       if (!typesOf.has(subject)) typesOf.set(subject, new Set());
       typesOf.get(subject)!.add(quad.object.value);
     } else if (quad.predicate.value === RDFS_LABEL && quad.object.termType === "Literal") {
-      labelOf.set(subject, quad.object.value);
+      collectLiteral(labels, subject, quad.object);
     } else if (quad.predicate.value === SKOS_PREF_LABEL && quad.object.termType === "Literal") {
-      prefLabelOf.set(subject, quad.object.value);
+      collectLiteral(prefLabels, subject, quad.object);
     } else if (quad.predicate.value === RDFS_COMMENT && quad.object.termType === "Literal") {
-      commentOf.set(subject, quad.object.value);
+      collectLiteral(comments, subject, quad.object);
     }
   }
-  return { typesOf, labelOf, prefLabelOf, commentOf };
+  const pick = (from: Map<string, Literal[]>): Map<string, string> =>
+    new Map([...from].map(([subject, literals]) => [subject, pickByLanguage(literals, preferredLanguage)!.value]));
+  return { typesOf, labelOf: pick(labels), prefLabelOf: pick(prefLabels), commentOf: pick(comments) };
+}
+
+function collectLiteral(into: Map<string, Literal[]>, subject: string, literal: Literal): void {
+  const existing = into.get(subject);
+  if (existing) existing.push(literal);
+  else into.set(subject, [literal]);
 }
 
 function nameForIri(iri: string, index: QuadIndex): string {
@@ -158,9 +167,12 @@ function propertyTypeFromRange(rangeIri: string | undefined): PropertyType {
 /**
  * Builds the schema model from quads. This is a simplified version
  * that handles common OWL/RDFS/SKOS patterns for the read-only viewer.
+ *
+ * `preferredLanguage` picks among language-tagged labels and comments (see
+ * ./labelLanguage.ts); without it the last one in the document wins.
  */
-export function buildSchemaModel(quads: Quad[]): SchemaModel {
-  const index = buildIndex(quads);
+export function buildSchemaModel(quads: Quad[], preferredLanguage?: string): SchemaModel {
+  const index = buildIndex(quads, preferredLanguage);
 
   // Identify ontology metadata
   let title: string | undefined;

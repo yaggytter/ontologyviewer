@@ -4,7 +4,7 @@
 
 - The standalone repository is public so npm can attach provenance.
 - `package.json.repository.url` exactly matches that public GitHub repository, with no `directory` field: this package is the repository root.
-- Maintainers use npm 2FA. Release CI uses a GitHub-hosted runner, Node 24, and npm 11.5.1 or newer.
+- Maintainers use npm 2FA. Release CI uses a GitHub-hosted runner and Node 26, whose bundled npm (11.21) is newer than the 11.5.1 Trusted Publishing needs.
 - Recheck `npm view ontologyviewer`; the name was unregistered when this project was planned, but availability can change.
 
 ## Bootstrap release
@@ -28,17 +28,16 @@ On npmjs.com, open the package's **Trusted Publisher** settings and authorize:
 
 - Provider: GitHub Actions
 - GitHub owner/repository: the final public standalone repository
-- Workflow filename: `webplugin-publish.yml`
+- Workflow filename: `release.yml`
 
-  The name is historical, from when this package lived in a `webplugin/`
-  subdirectory. Do not rename it as a tidy-up: npm Trusted Publishing matches
-  the workflow **filename** when authorizing a publish, so renaming the file
-  breaks releases until the trusted publisher configuration on npm is updated
-  to match.
+  npm Trusted Publishing matches the workflow **filename** when authorizing a
+  publish. Renaming the file breaks releases until the Trusted Publisher
+  configuration on npm is updated to match. (Releases before 0.3.0 were
+  published by hand; the earlier `webplugin-publish.yml` never ran.)
 - Environment: `npm-publish`
 - Allowed action: `npm publish` (or stage-only if using npm staged publishing)
 
-Create the protected `npm-publish` GitHub Environment, require reviewers, and protect release tags. After OIDC succeeds, configure npm publishing access to require 2FA and disallow traditional tokens.
+On GitHub, create the `npm-publish` environment (**Settings → Environments**) before the first tagged release, add yourself as a required reviewer, and limit its deployment tags to `v*`. Without it, the first run creates the environment unprotected. Also protect `v*` tags with a tag ruleset. After OIDC succeeds, configure npm publishing access to require 2FA and disallow traditional tokens.
 
 ## Release
 
@@ -61,7 +60,11 @@ Create the protected `npm-publish` GitHub Environment, require reviewers, and pr
    git tag v0.2.0
    git push origin v0.2.0
    ```
-5. The workflow verifies `v${package.version}`, reruns every gate, requests an OIDC token only in the protected publish job, and runs `npm publish --access public`. Trusted Publishing adds provenance automatically.
+5. `release.yml` then:
+   - checks that the tag is `v${package.version}`, runs `npm audit` (dev tools included), `npm run verify` and the three-browser E2E suite;
+   - packs the tarball once, writes `SHA256SUMS`, and attaches both to a **draft** GitHub Release;
+   - waits for a reviewer to approve the `npm-publish` environment, checks the checksum, and publishes that same tarball with an OIDC token only that job can request. Trusted Publishing adds provenance automatically. A rerun skips a version that is already on npm, and waits out npm's "previously staged" state.
+6. After `npm view ontologyviewer@x.y.z version` shows the new version, edit and publish the draft GitHub Release.
 
 The workflow intentionally contains no `NODE_AUTH_TOKEN` or npm secret.
 

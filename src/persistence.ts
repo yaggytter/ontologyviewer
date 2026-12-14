@@ -15,8 +15,15 @@ interface StoredLayout extends PersistedLayout {
   version: number;
 }
 
-export function layoutStorageKey(storageKey: string, view: ViewMode): string {
-  return `ontologyviewer:${storageKey}:${view}`;
+/**
+ * Where a layout is saved. The triples view's All mode keeps the `triples`
+ * key it used before 0.3.0; the Explore mode saves under its own, because it
+ * draws a different subset of nodes each time.
+ */
+export type LayoutNamespace = ViewMode | "explore";
+
+export function layoutStorageKey(storageKey: string, namespace: LayoutNamespace): string {
+  return `ontologyviewer:${storageKey}:${namespace}`;
 }
 
 export function saveLayout(storageKey: string, layout: PersistedLayout): void {

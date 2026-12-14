@@ -216,7 +216,7 @@ describe("public API", () => {
   });
 });
 
-describe("compactTriples option resolution", () => {
+describe("triplesMode option resolution", () => {
   beforeEach(() => {
     vi.resetModules();
     document.head.replaceChildren();
@@ -236,23 +236,39 @@ describe("compactTriples option resolution", () => {
     return factory.mock.calls.at(-1)?.[2] as OntologyViewerOptions;
   }
 
-  it("defaults to compaction enabled", async () => {
-    expect((await renderWith({})).compactTriples).toBe(true);
+  it("defaults to exploring", async () => {
+    expect((await renderWith({})).triplesMode).toBe("explore");
   });
 
-  it("honours data-compact-triples=\"false\" as an opt-out", async () => {
-    expect((await renderWith({ "data-compact-triples": "false" })).compactTriples).toBe(false);
+  it("reads data-triples-mode", async () => {
+    expect((await renderWith({ "data-triples-mode": "all" })).triplesMode).toBe("all");
+    expect((await renderWith({ "data-triples-mode": "explore" })).triplesMode).toBe("explore");
   });
 
-  it("treats a bare data-compact-triples attribute as enabled", async () => {
-    expect((await renderWith({ "data-compact-triples": "" })).compactTriples).toBe(true);
-  });
-
-  it("ignores an unrecognized data-compact-triples value", async () => {
-    expect((await renderWith({ "data-compact-triples": "maybe" })).compactTriples).toBe(true);
+  it("ignores an unrecognized data-triples-mode value", async () => {
+    expect((await renderWith({ "data-triples-mode": "everything" })).triplesMode).toBe("explore");
   });
 
   it("lets the programmatic option win over the attribute", async () => {
-    expect((await renderWith({ "data-compact-triples": "false" }, { compactTriples: true })).compactTriples).toBe(true);
+    expect((await renderWith({ "data-triples-mode": "all" }, { triplesMode: "explore" })).triplesMode).toBe("explore");
+  });
+
+  it("maps the deprecated data-compact-triples=\"false\" to all", async () => {
+    expect((await renderWith({ "data-compact-triples": "false" })).triplesMode).toBe("all");
+  });
+
+  it("maps the deprecated compactTriples: false to all, and ignores true", async () => {
+    expect((await renderWith({}, { compactTriples: false })).triplesMode).toBe("all");
+    expect((await renderWith({}, { compactTriples: true })).triplesMode).toBe("explore");
+    expect((await renderWith({ "data-compact-triples": "false" }, { compactTriples: true })).triplesMode).toBe("explore");
+  });
+
+  it("prefers triplesMode over the deprecated compactTriples", async () => {
+    expect((await renderWith({ "data-triples-mode": "explore" }, { compactTriples: false })).triplesMode).toBe("explore");
+    expect((await renderWith({ "data-compact-triples": "false", "data-triples-mode": "explore" })).triplesMode).toBe("explore");
+  });
+
+  it("does not pass the deprecated option on", async () => {
+    expect((await renderWith({}, { compactTriples: false })).compactTriples).toBeUndefined();
   });
 });

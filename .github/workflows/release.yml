@@ -1,0 +1,128 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (matching package.json) verifies the package, attaches
+# the exact tarball to a draft GitHub Release, and then, once a reviewer
+# approves the protected "npm-publish" environment, publishes that same
+# tarball to npm. See docs/PUBLISHING.md.
+#
+# npm Trusted Publishing (OIDC) authorizes the publish by this workflow's
+# FILENAME and the environment name, so renaming either breaks releases until
+# the Trusted Publisher settings on npmjs.com are updated to match.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify and pack
+    runs-on: ubuntu-latest
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache in a release: a poisoned cache must not reach npm.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: npm ci
+      - name: Verify tag matches package version
+        run: node -e "const expected='v'+require('./package.json').version;if(process.env.GITHUB_REF_NAME!==expected){throw new Error('Tag '+process.env.GITHUB_REF_NAME+' does not match '+expected)}"
+      - run: npm audit
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
+      - name: Pack and checksum
+        id: pack
+        run: |
+          mkdir release
+          tarball=$(npm pack --pack-destination release --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0))[0].filename)")
+          (cd release && sha256sum "$tarball" > SHA256SUMS && cat SHA256SUMS)
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ontologyviewer-${{ github.ref_name }}
+          path: release/
+          if-no-files-found: error
+
+  github-release:
+    name: Draft GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ontologyviewer-${{ github.ref_name }}
+          path: release
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            release/*.tgz
+            release/SHA256SUMS
+          body: |
+            The attached tarball is the exact file published to npm. Publish this draft after `npm view ontologyviewer@${{ github.ref_name }}` shows the new version.
+
+            添付のtarballはnpmに公開したものと同一です。npmに新しいバージョンが表示されてから、このドラフトを公開してください。
+
+  npm:
+    name: Publish to npm
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    # Protected environment with required reviewers: a pushed tag alone cannot publish.
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm Trusted Publishing (OIDC); npm adds provenance automatically
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ontologyviewer-${{ github.ref_name }}
+          path: release
+      - name: Check the tarball against its checksum
+        working-directory: release
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # Trusted Publishing needs npm 11.5.1 or later; Node.js 26 ships npm 11.21.
+      - run: npm --version
+      - name: Publish (skips a version that is already on npm)
+        env:
+          TARBALL: release/${{ needs.verify.outputs.tarball }}
+        run: |
+          spec="ontologyviewer@${GITHUB_REF_NAME#v}"
+          if npm view "$spec" version >/dev/null 2>&1; then
+            echo "$spec is already published; skipping."
+            exit 0
+          fi
+          # npm may hold a new version as staged for several minutes, hidden
+          # from npm view. A rerun then gets E409 "previously staged"; wait
+          # until the version is visible instead of failing.
+          if output=$(npm publish "$TARBALL" --access public 2>&1); then
+            echo "$output"
+            exit 0
+          fi
+          echo "$output"
+          grep -q "previously staged" <<<"$output" || exit 1
+          for attempt in $(seq 1 80); do
+            if npm view "$spec" version >/dev/null 2>&1; then exit 0; fi
+            sleep 15
+          done
+          echo "$spec is still not visible on npm after 20 minutes." >&2
+          exit 1

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node.js 20 or newer for local development; release CI uses Node 24.
+- Node.js 22 or newer for local development. CI tests Node 22, 24 and 26; the release workflow uses Node 26.
 - npm 11.5.1 or newer for OIDC Trusted Publishing.
 
 All dependencies are exact versions and `package-lock.json` is committed.

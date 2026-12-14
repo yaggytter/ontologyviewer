@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { saveLayout, loadLayout, clearLayout } from "./persistence";
+import { saveLayout, loadLayout, clearLayout, layoutStorageKey } from "./persistence";
 
 describe("persistence", () => {
   beforeEach(() => {
@@ -96,5 +96,16 @@ describe("persistence validation", () => {
       pan: { x: 0, y: 0 },
     }));
     expect(loadLayout("inf-pos")).toBeUndefined();
+  });
+});
+
+describe("layoutStorageKey", () => {
+  it("keeps the schema and triples keys used before 0.3.0", () => {
+    expect(layoutStorageKey("doc", "schema")).toBe("ontologyviewer:doc:schema");
+    expect(layoutStorageKey("doc", "triples")).toBe("ontologyviewer:doc:triples");
+  });
+
+  it("saves the Explore mode under its own key", () => {
+    expect(layoutStorageKey("doc", "explore")).toBe("ontologyviewer:doc:explore");
   });
 });

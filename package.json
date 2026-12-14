@@ -63,29 +63,30 @@
   },
   "homepage": "https://github.com/yaggytter/ontologyviewer/tree/main#readme",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "packageManager": "npm@11.5.1",
   "dependencies": {
-    "cytoscape": "3.30.4",
+    "cytoscape": "3.35.1",
     "cytoscape-dagre": "2.5.0",
     "cytoscape-fcose": "2.2.0",
-    "n3": "1.22.3"
+    "n3": "1.26.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
-    "@playwright/test": "1.62.1",
-    "@types/cytoscape": "3.21.8",
-    "@types/n3": "1.21.1",
-    "@vitest/coverage-v8": "4.1.11",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
+    "@types/cytoscape": "3.21.9",
+    "@types/n3": "1.26.6",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
-    "eslint": "10.8.1",
-    "happy-dom": "20.11.2",
+    "eslint": "10.17.0",
+    "happy-dom": "21.0.4",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.67.0",
-    "vitest": "4.1.11"
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
   }
 }

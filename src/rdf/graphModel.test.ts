@@ -88,4 +88,14 @@ describe("buildGraphModel", () => {
     expect(literals.every((node) => !node.isBlankNode)).toBe(true);
     expect(new Set(literals.map((node) => node.id)).size).toBe(literals.length);
   });
+
+  it("records rdf:type on the node and still emits the type edge", () => {
+    const { quads } = parseTurtle(`@prefix : <http://example.org/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+:Person a owl:Class . :alice a :Person, :Agent, :Person .`, "http://example.org/");
+    const model = buildGraphModel(quads);
+    const alice = model.nodes.find((n) => n.id === "http://example.org/alice");
+    expect(alice?.types).toEqual(["http://example.org/Person", "http://example.org/Agent"]);
+    expect(model.edges.filter((e) => e.source === "http://example.org/alice")).toHaveLength(3);
+  });
 });

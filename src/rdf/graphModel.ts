@@ -10,6 +10,7 @@ import {
   RDFS_SUBCLASS_OF,
   XSD,
 } from "./vocabulary";
+import { pickByLanguage } from "./labelLanguage";
 
 export type NodeKind = "class" | "property" | "individual" | "resource" | "literal";
 
@@ -22,6 +23,12 @@ export interface OntologyNode {
   literalValue?: string;
   datatypeIri?: string;
   language?: string;
+  /**
+   * The node's `rdf:type` IRIs, in document order; absent when it has none.
+   * The `rdf:type` edges are still emitted, so the All mode keeps every quad;
+   * the Explore mode reads types from here and draws them as type chips.
+   */
+  types?: string[];
 }
 
 export interface OntologyEdge {
@@ -37,9 +44,21 @@ export interface OntologyGraph {
   edges: OntologyEdge[];
 }
 
-export function buildGraphModel(quads: Quad[]): OntologyGraph {
+/** Id prefix of the synthetic nodes that stand for literal values. */
+export const LITERAL_NODE_PREFIX = "_:literal:";
+
+/**
+ * Builds a diagram-ready graph from parsed quads: one edge per quad whose
+ * subject is a resource, so the All mode of the triples view shows them all.
+ *
+ * `preferredLanguage` picks among language-tagged labels and comments (see
+ * ./labelLanguage.ts); without it the last one in the document wins.
+ */
+export function buildGraphModel(quads: Quad[], preferredLanguage?: string): OntologyGraph {
   const nodes = new Map<string, OntologyNode>();
   const edges: OntologyEdge[] = [];
+  const labels = new Map<string, Literal[]>();
+  const comments = new Map<string, Literal[]>();
 
   const nodeFor = (id: string, isBlankNode: boolean): OntologyNode => {
     let node = nodes.get(id);
@@ -58,9 +77,9 @@ export function buildGraphModel(quads: Quad[]): OntologyGraph {
     const subject = nodeFor(subjectId, quad.subject.termType === "BlankNode");
 
     if (quad.object.termType === "Literal") {
-      if (quad.predicate.value === RDFS_LABEL) subject.label = quad.object.value;
-      if (quad.predicate.value === RDFS_COMMENT) subject.comment = quad.object.value;
-      const literalNodeId = `_:literal:${quadIndex}`;
+      if (quad.predicate.value === RDFS_LABEL) collectLiteral(labels, subject.id, quad.object);
+      if (quad.predicate.value === RDFS_COMMENT) collectLiteral(comments, subject.id, quad.object);
+      const literalNodeId = `${LITERAL_NODE_PREFIX}${quadIndex}`;
       nodes.set(literalNodeId, {
         id: literalNodeId,
         kind: "literal",
@@ -82,6 +101,8 @@ export function buildGraphModel(quads: Quad[]): OntologyGraph {
 
     if (quad.predicate.value === RDF_TYPE && quad.object.termType === "NamedNode") {
       applyTypeAnnotation(subject, quad.object.value);
+      if (!subject.types) subject.types = [quad.object.value];
+      else if (!subject.types.includes(quad.object.value)) subject.types.push(quad.object.value);
     }
     if (quad.predicate.value === RDFS_SUBCLASS_OF) {
       subject.kind = subject.kind === "resource" ? "class" : subject.kind;
@@ -90,7 +111,15 @@ export function buildGraphModel(quads: Quad[]): OntologyGraph {
     pushEdge(edges, subject.id, quad.predicate.value, objectId);
   }
 
+  for (const [id, literals] of labels) nodes.get(id)!.label = pickByLanguage(literals, preferredLanguage)!.value;
+  for (const [id, literals] of comments) nodes.get(id)!.comment = pickByLanguage(literals, preferredLanguage)!.value;
   return { nodes: [...nodes.values()], edges };
+}
+
+function collectLiteral(into: Map<string, Literal[]>, id: string, literal: Literal): void {
+  const existing = into.get(id);
+  if (existing) existing.push(literal);
+  else into.set(id, [literal]);
 }
 
 function applyTypeAnnotation(node: OntologyNode, typeIri: string): void {
@@ -139,7 +168,7 @@ function objectKey(quad: Quad): string {
 
 function shortLabel(id: string, isBlankNode: boolean): string {
   if (isBlankNode) {
-    return id.startsWith("_:literal:") ? id : `[blank node ${id.slice(2)}]`;
+    return id.startsWith(LITERAL_NODE_PREFIX) ? id : `[blank node ${id.slice(2)}]`;
   }
   const known = lookupKnownTerm(id);
   if (known) {

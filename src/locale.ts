@@ -3,9 +3,34 @@ export type Locale = "auto" | "en" | "ja";
 export interface Messages {
   schemaView: string;
   triplesView: string;
-  compactTriples: string;
-  compactTriplesHint: string;
-  compactTriplesActiveHint: string;
+  triplesModeLabel: string;
+  triplesExplore: string;
+  triplesExploreHint: string;
+  triplesAll: string;
+  triplesAllHint: string;
+  schemaStatements: string;
+  schemaStatementsHint: string;
+  explorationBack: string;
+  explorationBackHint: string;
+  explorationChooseRoot: string;
+  explorationStartTitle: string;
+  explorationStartHint: string;
+  explorationFilterPlaceholder: string;
+  explorationCandidates: string;
+  explorationNoCandidates: string;
+  explorationConnectionCount: string;
+  explorationConnectionsTitle: string;
+  explorationSelectHint: string;
+  explorationExpand: string;
+  explorationMakeRoot: string;
+  explorationTypes: string;
+  explorationValues: string;
+  explorationOutgoing: string;
+  explorationIncoming: string;
+  explorationGroup: string;
+  explorationShowMore: string;
+  explorationStatus: string;
+  explorationCanvas: string;
   searchPlaceholder: string;
   noResults: string;
   properties: string;
@@ -37,9 +62,34 @@ export interface Messages {
 const EN: Messages = {
   schemaView: "Schema",
   triplesView: "Triples",
-  compactTriples: "Compact",
-  compactTriplesHint: "Fold labels, comments, and standard vocabulary terms into the nodes that reference them.",
-  compactTriplesActiveHint: "Compact view is on. Click to show labels, comments, and vocabulary terms as separate nodes.",
+  triplesModeLabel: "How to draw the triples",
+  triplesExplore: "Explore",
+  triplesExploreHint: "Start from one element and expand what it connects to.",
+  triplesAll: "All",
+  triplesAllHint: "Draw every triple at once.",
+  schemaStatements: "Schema statements",
+  schemaStatementsHint: "Also draw rdfs:domain, rdfs:range, rdfs:subClassOf and rdfs:subPropertyOf edges. The Schema view shows them as classes and relations.",
+  explorationBack: "Back",
+  explorationBackHint: "Undo the last step (Backspace or Alt+←)",
+  explorationChooseRoot: "Choose start",
+  explorationStartTitle: "Where do you want to start?",
+  explorationStartHint: "Pick an element. The diagram shows it and what is one edge away. Click a node, or select it and press Enter, to expand it.",
+  explorationFilterPlaceholder: "Filter by name",
+  explorationCandidates: "Most connected",
+  explorationNoCandidates: "No elements match.",
+  explorationConnectionCount: "{0} connections",
+  explorationConnectionsTitle: "Connections",
+  explorationSelectHint: "Select a node to see its types, values and connections.",
+  explorationExpand: "Expand (+{0})",
+  explorationMakeRoot: "Start from here",
+  explorationTypes: "Types",
+  explorationValues: "Values",
+  explorationOutgoing: "Points to",
+  explorationIncoming: "Pointed at by",
+  explorationGroup: "+{0} more: {1}",
+  explorationShowMore: "Show {0} more",
+  explorationStatus: "Explore: {0} of {1} elements",
+  explorationCanvas: "Triples diagram. Press Enter to expand the selected node, Backspace to go back.",
   searchPlaceholder: "Search classes, relations, properties…",
   noResults: "No results",
   properties: "properties",
@@ -71,9 +121,34 @@ const EN: Messages = {
 const JA: Messages = {
   schemaView: "スキーマ",
   triplesView: "トリプル",
-  compactTriples: "簡約",
-  compactTriplesHint: "ラベル・コメント・標準語彙の用語を、それを参照しているノードに畳み込みます。",
-  compactTriplesActiveHint: "簡約表示が有効です。クリックすると、ラベル・コメント・語彙の用語を個別のノードとして表示します。",
+  triplesModeLabel: "トリプルの表示",
+  triplesExplore: "探索",
+  triplesExploreHint: "1つの要素から始めて、つながる先を広げていきます。",
+  triplesAll: "すべて",
+  triplesAllHint: "すべてのトリプルを一度に描きます。",
+  schemaStatements: "スキーマの文",
+  schemaStatementsHint: "rdfs:domain、rdfs:range、rdfs:subClassOf、rdfs:subPropertyOf の辺も描きます。スキーマビューでは、これらをクラスと関係として表示します。",
+  explorationBack: "戻る",
+  explorationBackHint: "直前の操作を取り消します（Backspace または Alt+←）",
+  explorationChooseRoot: "起点を選ぶ",
+  explorationStartTitle: "どこから見ますか",
+  explorationStartHint: "要素を選んでください。その要素と、辺1本でつながる要素を描きます。ノードをクリックするか、選んで Enter を押すと、その先を広げます。",
+  explorationFilterPlaceholder: "名前で絞り込む",
+  explorationCandidates: "つながりの多い要素",
+  explorationNoCandidates: "一致する要素はありません。",
+  explorationConnectionCount: "つながり {0}",
+  explorationConnectionsTitle: "つながり",
+  explorationSelectHint: "ノードを選ぶと、型、値、つながりを表示します。",
+  explorationExpand: "広げる（+{0}）",
+  explorationMakeRoot: "ここを起点にする",
+  explorationTypes: "型",
+  explorationValues: "値",
+  explorationOutgoing: "指す先",
+  explorationIncoming: "指される元",
+  explorationGroup: "ほか {0} 件: {1}",
+  explorationShowMore: "ほか {0} 件を表示",
+  explorationStatus: "探索: {1} 要素のうち {0}",
+  explorationCanvas: "トリプルの図。Enter で選んだノードを広げ、Backspace で戻ります。",
   searchPlaceholder: "クラス・関係・プロパティを検索…",
   noResults: "結果なし",
   properties: "プロパティ",
