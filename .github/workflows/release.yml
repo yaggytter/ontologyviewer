@@ -49,6 +49,9 @@ jobs:
           tarball=$(npm pack --pack-destination release --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0))[0].filename)")
           (cd release && sha256sum "$tarball" > SHA256SUMS && cat SHA256SUMS)
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      # Exercise the exact publish command before anyone is asked to approve it.
+      - name: Dry-run the publish
+        run: npm publish "./release/${{ steps.pack.outputs.tarball }}" --dry-run --access public
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ontologyviewer-${{ github.ref_name }}
@@ -104,7 +107,8 @@ jobs:
       - run: npm --version
       - name: Publish (skips a version that is already on npm)
         env:
-          TARBALL: release/${{ needs.verify.outputs.tarball }}
+          # "./" matters: npm reads "release/x.tgz" as a GitHub "owner/repo" spec.
+          TARBALL: ./release/${{ needs.verify.outputs.tarball }}
         run: |
           spec="ontologyviewer@${GITHUB_REF_NAME#v}"
           if npm view "$spec" version >/dev/null 2>&1; then
