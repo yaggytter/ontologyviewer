@@ -5,6 +5,7 @@
  */
 import type { Messages } from "../locale";
 import type { LayoutName } from "../types";
+import { DEFAULT_ZOOM, zoomLabel as formatZoom } from "../viewport";
 
 export interface ExplorationDom {
   /** The Explore/All pair; shown only in the triples view. */
@@ -68,7 +69,8 @@ export function createDom(doc: Document, root: HTMLElement, messages: Messages, 
   layout.value = layoutName;
 
   const controls = element(doc, "div", "ov-controls");
-  const zoomLabel = button(doc, messages.resetZoom, "ov-btn-reset-zoom", "100%");
+  const zoomLabel = button(doc, messages.resetZoom, "ov-btn-reset-zoom");
+  showZoom(zoomLabel, messages, DEFAULT_ZOOM);
   const exportButton = button(doc, messages.exportPng, "ov-btn-export", "⇩");
   controls.append(
     button(doc, messages.zoomOut, "ov-btn-zoom-out", "−"),
@@ -197,6 +199,13 @@ export function appendListItem(doc: Document, list: HTMLElement, text: string): 
   item.textContent = text;
   list.appendChild(item);
 }
+/** Shows the zoom level and keeps it inside the button's accessible name (WCAG 2.5.3, label in name). */
+export function showZoom(target: HTMLElement, messages: Messages, zoom: number): void {
+  const level = formatZoom(zoom);
+  target.textContent = level;
+  target.setAttribute("aria-label", `${messages.resetZoom}: ${level}`);
+}
+
 export function button(doc: Document, label: string, className: string, text = label): HTMLButtonElement {
   const result = doc.createElement("button");
   result.type = "button";

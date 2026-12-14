@@ -10,10 +10,10 @@ import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
 import { searchSchema, type SearchResult } from "./search";
-import { DEFAULT_ZOOM, readableFitZoom, zoomLabel, zoomStep } from "./viewport";
+import { DEFAULT_ZOOM, readableFitZoom, zoomStep } from "./viewport";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
 import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triplesStyles } from "./graphStyles";
-import { button, createDom, element } from "./ui/dom";
+import { button, createDom, element, showZoom } from "./ui/dom";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./ui/inspector";
 import { createExplorationController } from "./explore/explorationController";
 import { drawExploration } from "./explore/explorationDrawing";
@@ -231,7 +231,7 @@ export function createViewer(
     } else {
       runLayout();
     }
-    dom.zoomLabel.textContent = zoomLabel(cy.zoom());
+    showZoom(dom.zoomLabel, messages, cy.zoom());
     updateExportAvailability();
   }
 
@@ -302,7 +302,7 @@ export function createViewer(
     });
     core.on("dragfree", "node", schedulePersist);
     core.on("zoom", () => {
-      dom.zoomLabel.textContent = zoomLabel(core.zoom());
+      showZoom(dom.zoomLabel, messages, core.zoom());
       schedulePersist();
     });
     core.on("pan", schedulePersist);

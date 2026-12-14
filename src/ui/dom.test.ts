@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getMessages } from "../locale";
-import { appendDefinitionList, appendParagraph, createDom } from "./dom";
+import { appendDefinitionList, appendParagraph, createDom, showZoom } from "./dom";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./inspector";
 import type { SchemaModel } from "../rdf/schemaModel";
 
@@ -29,6 +29,18 @@ describe("createDom", () => {
     appendDefinitionList(document, parent, [[HOSTILE, HOSTILE]]);
     expect(parent.querySelector("img")).toBeNull();
     expect(parent.textContent).toContain(HOSTILE);
+  });
+});
+
+describe("showZoom", () => {
+  it("keeps the visible zoom level inside the reset button's accessible name", () => {
+    const dom = createDom(document, document.createElement("section"), messages, "fcose");
+    expect(dom.zoomLabel.getAttribute("aria-label")).toBe("Reset zoom: 100%");
+
+    showZoom(dom.zoomLabel, messages, 2.5);
+
+    expect(dom.zoomLabel.textContent).toBe("250%");
+    expect(dom.zoomLabel.getAttribute("aria-label")).toBe("Reset zoom: 250%");
   });
 });
 
