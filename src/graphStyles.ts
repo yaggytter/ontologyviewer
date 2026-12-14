@@ -5,6 +5,7 @@ import type { OntologyGraph } from "./rdf/graphModel";
 import type { SchemaModel } from "./rdf/schemaModel";
 import { COLOR_PALETTE_SIZE } from "./rdf/appearance";
 import { accessibleTextColor, paletteColorFor, paletteSurfaceFor } from "./theme";
+import { canvasTextMeasurer, createLabelBoxer, LABEL_FONT_FAMILY, type LabelBox } from "./ui/labelBox";
 
 const MAX_CARD_PROPERTIES = 7;
 
@@ -79,23 +80,44 @@ export function schemaStyles(dark: boolean): cytoscape.StylesheetStyle[] {
   ];
 }
 
+const TRIPLE_FONT_SIZE = 11;
+const LITERAL_FONT_SIZE = 10;
+const TRIPLE_TEXT_MAX_WIDTH = 170;
+const TRIPLE_PADDING = 10;
+
+let tripleBoxer: ((text: string, fontSize: number) => LabelBox) | undefined;
+
+/** The card size for a triples-view node, from its label (see ui/labelBox). */
+function tripleBox(node: cytoscape.NodeSingular): LabelBox {
+  tripleBoxer ??= createLabelBoxer(
+    { maxWidth: TRIPLE_TEXT_MAX_WIDTH, padding: TRIPLE_PADDING },
+    canvasTextMeasurer(typeof document === "undefined" ? undefined : document),
+  );
+  const fontSize = node.data("kind") === "literal" ? LITERAL_FONT_SIZE : TRIPLE_FONT_SIZE;
+  return tripleBoxer(String(node.data("tripleLabel") ?? ""), fontSize);
+}
+
 export function triplesStyles(dark: boolean): cytoscape.StylesheetStyle[] {
   const link = dark ? "#4daafc" : "#0b6bcb";
   return [
     { selector: "node", style: {
       // `tripleLabel` carries the exploration's type chips and value rows as
       // extra lines, so the box must wrap and size to its content.
-      label: "data(tripleLabel)", "text-valign": "center", "text-halign": "center", "text-wrap": "wrap", "text-max-width": "170px",
-      "text-justification": "left",
-      width: "label", height: "label", padding: "10px", "min-width": "120px",
-      shape: "round-rectangle", "font-size": 11, "border-width": 1.5,
+      label: "data(tripleLabel)", "text-valign": "center", "text-halign": "center", "text-wrap": "wrap", "text-max-width": `${TRIPLE_TEXT_MAX_WIDTH}px`,
+      "text-justification": "left", "font-family": LABEL_FONT_FAMILY,
+      // Explicit sizes, not the deprecated `width: "label"`: with it, cytoscape
+      // 3.35 can treat whole groups of nodes as taking no space, and then draws
+      // none of their edges.
+      width: (node: cytoscape.NodeSingular) => tripleBox(node).width,
+      height: (node: cytoscape.NodeSingular) => tripleBox(node).height,
+      shape: "round-rectangle", "font-size": TRIPLE_FONT_SIZE, "border-width": 1.5,
       "background-color": dark ? "#2d2d2d" : "#f1f5f9", "border-color": dark ? "#666" : "#94a3b8", color: dark ? "#eee" : "#1e293b",
     } as unknown as cytoscape.Css.Node },
     { selector: "node[kind = 'class']", style: { "background-color": dark ? "#18324b" : "#dbeafe", "border-color": "#3b82f6" } as cytoscape.Css.Node },
     { selector: "node[kind = 'property']", style: { "background-color": dark ? "#3b1f3b" : "#fce7f3", "border-color": "#a855f7" } as cytoscape.Css.Node },
     { selector: "node[kind = 'individual']", style: { "background-color": dark ? "#1f3b2a" : "#dcfce7", "border-color": "#16a34a" } as cytoscape.Css.Node },
     { selector: "node[kind = 'literal']", style: {
-      "font-size": 10, "border-style": "dashed",
+      "font-size": LITERAL_FONT_SIZE, "border-style": "dashed",
       "background-color": dark ? "#38331f" : "#fef9c3", "border-color": dark ? "#d6b94c" : "#ca8a04",
     } as cytoscape.Css.Node },
     // Exploration: the root stands out, and a collapsed "+N" group reads as a

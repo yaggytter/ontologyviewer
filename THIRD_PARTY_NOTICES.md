@@ -6,7 +6,7 @@ This file lists the third-party dependencies bundled with ontologyviewer and the
 
 ## Cytoscape.js
 
-- **Version:** 3.30.4
+- **Version:** 3.35.1
 - **License:** MIT
 - **Homepage:** https://js.cytoscape.org/
 - **Repository:** https://github.com/cytoscape/cytoscape.js
@@ -17,7 +17,7 @@ Copyright (c) The Cytoscape Consortium
 
 ## cytoscape-dagre
 
-- **Version:** 2.5.0
+- **Version:** 4.1.0 (bundles dagre)
 - **License:** MIT
 - **Homepage:** https://github.com/cytoscape/cytoscape.js-dagre
 - **Repository:** https://github.com/cytoscape/cytoscape.js-dagre
@@ -37,7 +37,7 @@ Copyright (c) iVis-at-Bilkent
 
 ## N3.js
 
-- **Version:** 1.22.3
+- **Version:** 2.13.12
 - **License:** MIT
 - **Homepage:** https://github.com/rdfjs/N3.js
 - **Repository:** https://github.com/rdfjs/N3.js

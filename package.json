@@ -1,6 +1,6 @@
 {
   "name": "ontologyviewer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Standalone read-only Turtle ontology viewer for web pages, with Schema and Triples diagrams powered by Cytoscape.",
   "type": "module",
   "main": "./dist/ontologyviewer.esm.mjs",
@@ -26,8 +26,8 @@
   ],
   "scripts": {
     "build": "node esbuild.config.mjs && npm run build:types",
-    "build:types": "tsc --emitDeclarationOnly --outDir dist",
-    "typecheck": "tsc --noEmit",
+    "build:types": "node node_modules/@typescript/native/bin/tsc --emitDeclarationOnly --outDir dist",
+    "typecheck": "node node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -37,9 +37,10 @@
     "audit": "npm audit --omit=dev",
     "check:docs": "node scripts/check-docs.mjs",
     "check:tarball": "node scripts/check-tarball.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run check:docs && npm run build && npm run check:tarball && npm run audit",
+    "verify": "npm run check:lockfile && npm run lint && npm run typecheck && npm run test:coverage && npm run check:docs && npm run build && npm run check:tarball && npm run audit",
     "verify:full": "npm run verify && npm run test:e2e",
-    "clean": "rm -rf dist coverage playwright-report test-results *.tgz"
+    "clean": "rm -rf dist coverage playwright-report test-results *.tgz",
+    "check:lockfile": "node scripts/check-lockfile.mjs"
   },
   "keywords": [
     "ontology",
@@ -72,15 +73,15 @@
   "packageManager": "npm@11.5.1",
   "dependencies": {
     "cytoscape": "3.35.1",
-    "cytoscape-dagre": "2.5.0",
+    "cytoscape-dagre": "4.1.0",
     "cytoscape-fcose": "2.2.0",
-    "n3": "1.26.0"
+    "n3": "2.13.12"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.0",
-    "@types/cytoscape": "3.21.9",
     "@types/n3": "1.26.6",
+    "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",

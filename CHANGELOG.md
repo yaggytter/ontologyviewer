@@ -4,6 +4,8 @@ All notable changes to `ontologyviewer` are recorded here. The format follows Ke
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-14
+
 This release follows the triples view of the Ontology-Driven Development VS Code extension 0.9.0, and its display-language labels.
 
 ### Added
@@ -22,14 +24,21 @@ This release follows the triples view of the Ontology-Driven Development VS Code
 - Individuals in the triples view have their own colour.
 - **Node.js 22 or newer** (`engines.node` was `>=20`). Node.js 20 reached end of life in April 2026. The published bundle runs in browsers and is unaffected; this only concerns installing and developing the package.
 - The zoom level button's accessible name now contains the level it shows ("Reset zoom: 100%"), as WCAG 2.5.3 *Label in Name* asks.
-- cytoscape 3.35.1 and n3 1.26.0 (latest releases of their current majors).
+- Runtime dependencies: cytoscape 3.35.1, cytoscape-dagre 4.1.0 (which bundles dagre itself) and n3 2.13.12. The minified bundle is smaller (228 KiB gzip).
+- Triples-view cards are sized from their measured label instead of Cytoscape's deprecated `width: "label"`.
 
 ### Security
 
 - Development dependencies updated to clear every `npm audit` advisory, including the full tree (vitest 5, happy-dom 21, eslint, typescript-eslint, Playwright).
+- Type checking and declaration output use TypeScript 7 (`@typescript/native`); TypeScript 6 stays installed only for typescript-eslint's parser, which does not support 7 yet. `@types/cytoscape` is dropped because cytoscape ships its own types.
+- `npm run verify` fails when `package-lock.json` resolves a package from anywhere but registry.npmjs.org (`scripts/check-lockfile.mjs --fix` rewrites proxy URLs).
 - `.npmrc` sets `ignore-scripts=true`, so installing never runs dependency install scripts.
 - Releases run from `release.yml`: a tagged version is verified, packed once with a checksum, attached to a draft GitHub Release, and published to npm only after a reviewer approves the protected `npm-publish` environment. Publishing uses npm Trusted Publishing (OIDC, no stored token) with provenance.
 - CI tests Node.js 22, 24 and 26, pins every action to a commit SHA, does not keep the checkout credentials, and Dependabot proposes npm and Actions updates after a 7-day cooldown.
+
+### Fixed
+
+- The All mode drew no edges for many nodes with cytoscape 3.35: a node sized with `width: "label"` could be judged as taking up no space before its label was measured, and that verdict was shared by every node with the same style.
 
 ### Deprecated
 
@@ -46,6 +55,7 @@ This release follows the triples view of the Ontology-Driven Development VS Code
 
 - Triples-view nodes now size to their content and wrap their label instead of using a fixed 154x54 box with `ellipsis` truncation, which is required for the folded statements to be visible.
 
+[0.3.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.2.0
 
 ## [0.1.2] — 2026-08-24
