@@ -20,6 +20,16 @@ This release follows the triples view of the Ontology-Driven Development VS Code
 
 - `exportPng()` rejects when nothing is drawn (the Explore mode before a starting element is chosen), and the toolbar's export button is disabled then.
 - Individuals in the triples view have their own colour.
+- **Node.js 22 or newer** (`engines.node` was `>=20`). Node.js 20 reached end of life in April 2026. The published bundle runs in browsers and is unaffected; this only concerns installing and developing the package.
+- The zoom level button's accessible name now contains the level it shows ("Reset zoom: 100%"), as WCAG 2.5.3 *Label in Name* asks.
+- cytoscape 3.35.1 and n3 1.26.0 (latest releases of their current majors).
+
+### Security
+
+- Development dependencies updated to clear every `npm audit` advisory, including the full tree (vitest 5, happy-dom 21, eslint, typescript-eslint, Playwright).
+- `.npmrc` sets `ignore-scripts=true`, so installing never runs dependency install scripts.
+- Releases run from `release.yml`: a tagged version is verified, packed once with a checksum, attached to a draft GitHub Release, and published to npm only after a reviewer approves the protected `npm-publish` environment. Publishing uses npm Trusted Publishing (OIDC, no stored token) with provenance.
+- CI tests Node.js 22, 24 and 26, pins every action to a commit SHA, does not keep the checkout credentials, and Dependabot proposes npm and Actions updates after a 7-day cooldown.
 
 ### Deprecated
 

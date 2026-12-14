@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use a current Node.js 20+ installation and the committed lockfile.
+Use Node.js 22 or newer (CI tests 22, 24 and 26) and the committed lockfile. The repository's `.npmrc` sets `ignore-scripts=true`, so `npm ci` never runs dependency install scripts; keep it that way.
 
 ```bash
 npm ci
