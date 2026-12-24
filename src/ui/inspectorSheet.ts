@@ -22,7 +22,8 @@ export interface InspectorSheet {
   cover: () => number;
 }
 
-export function createInspectorSheet(root: HTMLElement, inspector: HTMLElement): InspectorSheet {
+/** `graph` is the canvas the sheet lies over; it may reach below the sheet (under the stats bar). */
+export function createInspectorSheet(root: HTMLElement, inspector: HTMLElement, graph: HTMLElement): InspectorSheet {
   const isCollapsed = (): boolean => inspector.classList.contains(COLLAPSED_CLASS);
   const isNarrow = (): boolean => contentWidth(root) < NARROW_WIDTH;
   inspector.classList.add(COLLAPSED_CLASS);
@@ -33,7 +34,10 @@ export function createInspectorSheet(root: HTMLElement, inspector: HTMLElement):
     isNarrow,
     cover(): number {
       if (!isNarrow() || isCollapsed() || inspector.hidden) return 0;
-      return sheetHeight(inspector);
+      // The sheet hangs from its parent's bottom edge; the canvas may end lower.
+      const parentBottom = inspector.parentElement?.getBoundingClientRect().bottom ?? 0;
+      const sheetTop = parentBottom - sheetHeight(inspector);
+      return Math.max(0, graph.getBoundingClientRect().bottom - sheetTop);
     },
   };
 }

@@ -56,7 +56,7 @@ export function createViewer(
 
   let currentLayout: LayoutName = options.layout ?? "fcose";
   const dom = createDom(doc, root, messages, currentLayout);
-  const sheet = createInspectorSheet(root, dom.inspector);
+  const sheet = createInspectorSheet(root, dom.inspector, dom.graph);
   const fit = createCanvasFit(sheet.cover);
   const { fitTo } = fit;
   const fitReadable = (recalculate = true): void => fit.fitReadable(cy, recalculate);

@@ -112,7 +112,7 @@ function boxes(root: Locator, id: string) {
   }, id);
 }
 
-for (const width of [700, 375]) {
+for (const width of [700, 375, 320]) {
   test(`at ${width}px the first drawing's root is on screen and the Inspector waits for the reader`, async ({ page }) => {
     await open(page, width);
     const root = viewer(page, "start");

@@ -5,7 +5,7 @@ function rect(width: number, height: number): DOMRect {
   return { width, height, x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, toJSON: () => ({}) } as DOMRect;
 }
 
-function setup(rootWidth: number, maxHeight = "52%") {
+function setup(rootWidth: number, maxHeight = "52%", graphHeight = 400) {
   const root = document.createElement("section");
   const body = document.createElement("div");
   const inspector = document.createElement("aside");
@@ -16,8 +16,10 @@ function setup(rootWidth: number, maxHeight = "52%") {
   vi.spyOn(root, "clientWidth", "get").mockReturnValue(rootWidth);
   vi.spyOn(body, "getBoundingClientRect").mockReturnValue(rect(rootWidth, 400));
   vi.spyOn(inspector, "getBoundingClientRect").mockReturnValue(rect(rootWidth, 120));
+  const graph = document.createElement("div");
+  vi.spyOn(graph, "getBoundingClientRect").mockReturnValue(rect(rootWidth, graphHeight));
   inspector.style.maxHeight = maxHeight;
-  return { root, inspector, sheet: createInspectorSheet(root, inspector) };
+  return { root, inspector, sheet: createInspectorSheet(root, inspector, graph) };
 }
 
 describe("createInspectorSheet", () => {
@@ -43,6 +45,12 @@ describe("createInspectorSheet", () => {
     sheet.open();
     expect(sheet.isNarrow()).toBe(true);
     expect(sheet.cover()).toBeCloseTo(400 * 0.52);
+  });
+
+  it("counts the canvas that reaches below the sheet's parent, under the stats bar", () => {
+    const { sheet } = setup(340, "52%", 440);
+    sheet.open();
+    expect(sheet.cover()).toBeCloseTo(400 * 0.52 + 40);
   });
 
   it("covers nothing when wide, or when the Inspector is hidden", () => {
