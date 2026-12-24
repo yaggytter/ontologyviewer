@@ -130,15 +130,17 @@ function placeNewNodes(
  */
 export function drawExploration(instance: cytoscape.Core, isInitial: boolean, deps: ExplorationDrawingDeps): void {
   const elements = explorationElements(deps.view, { groupLabel: deps.groupLabel });
-  const existingIds = new Set(instance.nodes().map((n) => n.id()));
-  if (isInitial || existingIds.size === 0) {
+  const nextIds = new Set(elements.map((e) => e.data.id as string));
+  // A new root can share nothing with the drawing; then there is no drawn node
+  // to place the new ones around, and this is a first drawing again.
+  const keepsNodes = instance.nodes().toArray().some((n) => nextIds.has(n.id()));
+  if (isInitial || !keepsNodes) {
     instance.elements().remove();
     instance.add(elements);
     layoutRings(instance, elements, deps);
     return;
   }
 
-  const nextIds = new Set(elements.map((e) => e.data.id as string));
   instance.elements().filter((e) => !nextIds.has(e.id())).remove();
   const keptIds = new Set(instance.nodes().map((n) => n.id()));
   for (const element of elements) {

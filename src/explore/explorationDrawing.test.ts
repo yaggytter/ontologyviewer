@@ -11,7 +11,7 @@ cytoscape.use(fcose);
 
 const EX = "http://ex.org/";
 const index = buildExplorationIndex(
-  buildGraphModel(parseTurtle(`@prefix ex: <${EX}> . ex:a ex:p ex:b , ex:c . ex:b ex:p ex:d .`, EX).quads),
+  buildGraphModel(parseTurtle(`@prefix ex: <${EX}> . ex:a ex:p ex:b , ex:c . ex:b ex:p ex:d . ex:x ex:p ex:y .`, EX).quads),
   { showSchemaStatements: false },
 );
 
@@ -54,5 +54,14 @@ describe("drawExploration", () => {
 
     drawExploration(cy, false, deps({ rootId: `${EX}a`, expandedIds: [], revealedGroupIds: [] }));
     expect(cy.nodes().map((n) => n.id())).not.toContain(`${EX}d`);
+  });
+
+  it("lays out from scratch when a new root shares nothing with the drawing", () => {
+    const cy = cytoscape({ headless: true });
+    drawExploration(cy, true, deps({ rootId: `${EX}x`, expandedIds: [], revealedGroupIds: [] }));
+    drawExploration(cy, false, deps({ rootId: `${EX}a`, expandedIds: [], revealedGroupIds: [] }));
+    expect(cy.nodes().map((n) => n.id()).sort()).toEqual([`${EX}a`, `${EX}b`, `${EX}c`]);
+    const spots = new Set(cy.nodes().map((n) => `${Math.round(n.position().x)},${Math.round(n.position().y)}`));
+    expect(spots.size).toBe(3);
   });
 });
