@@ -105,6 +105,11 @@ function finish(ranked: readonly RankedResult[], limit: number): SearchResult[] 
     .map(({ score: _, ...r }) => r);
 }
 
+/** Every id a result can be found by on a canvas: its own, its IRI, its owner's. */
+export function resultIds(result: Pick<SearchResult, "id" | "iri" | "ownerId">): string[] {
+  return [result.id, result.iri, result.ownerId].filter((id): id is string => Boolean(id));
+}
+
 /** Classes, relations and properties, for the schema view. */
 export function searchSchema(schema: SchemaModel, rawQuery: string, limit = DEFAULT_LIMIT): SearchResult[] {
   const query = normalize(rawQuery.trim());
@@ -117,26 +122,26 @@ export function searchSchema(schema: SchemaModel, rawQuery: string, limit = DEFA
  * elements by name, IRI or local name, with their types' names as the hint.
  * Literals and blank nodes are left out (they have no name to look for), and
  * an element the schema results already cover is listed once.
- */
-/**
- * `canShow` limits the elements (not the schema results) to those the view
- * can act on, such as the Explore mode's possible starting points; it applies
- * before the limit, so it never leaves fewer results than there are.
+ *
+ * `canShow` keeps only results the view can act on, such as the Explore
+ * mode's possible starting points. It gets a result's ids (its own, its IRI,
+ * its owner's) and applies before the limit, so it never leaves fewer
+ * results than there are.
  */
 export function searchTriples(
   schema: SchemaModel,
   graph: OntologyGraph,
   rawQuery: string,
   limit = DEFAULT_LIMIT,
-  canShow: (id: string) => boolean = () => true,
+  canShow: (ids: readonly string[]) => boolean = () => true,
 ): SearchResult[] {
   const query = normalize(rawQuery.trim());
   if (!query || limit <= 0) return [];
-  const ranked = rankSchema(schema, query);
+  const ranked = rankSchema(schema, query).filter((result) => canShow(resultIds(result)));
   const covered = new Set(ranked.flatMap((r) => (r.iri ? [r.id, r.iri] : [r.id])));
   const labels = new Map(graph.nodes.map((node) => [node.id, node.label]));
   for (const node of graph.nodes) {
-    if (node.kind === "literal" || node.isBlankNode || covered.has(node.id) || !canShow(node.id)) continue;
+    if (node.kind === "literal" || node.isBlankNode || covered.has(node.id) || !canShow([node.id])) continue;
     const score = bestScore(labelScore(node.label, query), iriScore(node.id, query));
     if (score === undefined) continue;
     const types = (node.types ?? []).map((type) => labels.get(type) ?? type);

@@ -149,4 +149,18 @@ describe("the narrow Inspector sheet", () => {
     node.emit("tap");
     expect(inspector.classList.contains("ov-inspector-collapsed")).toBe(false);
   });
+
+  it("shows and reports the tapped element, not another that was selected too", async () => {
+    const calls: Array<string | undefined> = [];
+    const viewer = make({ defaultView: "triples", triplesMode: "all", onSelectionChange: (id) => calls.push(id) });
+    const core = cores.at(-1)!;
+    core.getElementById(A).select();
+    core.getElementById(B).select();
+    await settle();
+    expect(viewer.container.querySelector(".ov-inspector h3")?.textContent).toBe("b");
+    core.getElementById(A).emit("tap");
+    await settle();
+    expect(viewer.container.querySelector(".ov-inspector h3")?.textContent).toBe("a");
+    expect(calls).toEqual([A, B, A]);
+  });
 });

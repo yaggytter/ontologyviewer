@@ -101,10 +101,13 @@ export function ringRadius(centerReach: number, reaches: readonly number[]): num
   return Math.max(outward, around);
 }
 
-/** Spreads `count` positions on a ring around an anchor, so new neighbors do not pile up. */
-export function ringPositions(center: cytoscape.Position, count: number, radius = 220): cytoscape.Position[] {
+/**
+ * Spreads `count` positions on a ring around an anchor, so new neighbors do
+ * not pile up. The first is straight up, turned clockwise by `rotation` radians.
+ */
+export function ringPositions(center: cytoscape.Position, count: number, radius = 220, rotation = 0): cytoscape.Position[] {
   return Array.from({ length: count }, (_, i) => {
-    const angle = (2 * Math.PI * i) / Math.max(count, 1) - Math.PI / 2;
+    const angle = (2 * Math.PI * i) / Math.max(count, 1) - Math.PI / 2 + rotation;
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
   });
 }

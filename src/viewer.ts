@@ -9,7 +9,7 @@ import { buildSchemaModel, type SchemaModel } from "./rdf/schemaModel";
 import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
-import { searchSchema, searchTriples, type SearchResult } from "./search";
+import { resultIds, searchSchema, searchTriples, type SearchResult } from "./search";
 import { DEFAULT_ZOOM, zoomStep } from "./viewport";
 import { createCanvasFit, FOCUS_PADDING } from "./ui/canvasFit";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
@@ -114,7 +114,8 @@ export function createViewer(
     messages,
     find: (query) => {
       if (effectiveView() === "schema") return searchSchema(schema, query);
-      return exploration.isExploring() ? searchTriples(schema, graph, query, undefined, exploration.canRoot) : searchTriples(schema, graph, query);
+      const canRoot = (ids: readonly string[]): boolean => ids.some(exploration.canRoot);
+      return exploration.isExploring() ? searchTriples(schema, graph, query, undefined, canRoot) : searchTriples(schema, graph, query);
     },
     onSelect: selectSearchResult,
     onClear: clearFocus,
@@ -375,10 +376,20 @@ export function createViewer(
       reportSelection(event.target.id());
     });
     core.on("tap", "node, edge", (event) => {
-      // Cytoscape fires no select for an element already selected.
-      if (exploration.isExploring() || !event.target.selected()) return;
+      // Cytoscape fires no select for an element already selected, so show it here.
+      // A modifier click is about to change the selection: leave it to select/unselect.
+      const pointer = event.originalEvent as MouseEvent | undefined;
+      if (exploration.isExploring() || !event.target.selected() || pointer?.shiftKey || pointer?.ctrlKey || pointer?.metaKey) return;
+      const id = event.target.id() as string;
+      if (id.startsWith(GROUP_ID_PREFIX)) return;
       sheet.open();
-      if (event.target.isNode()) revealAboveSheet(event.target.id());
+      if (event.target.isNode()) {
+        updateInspectorForNode(id, view);
+        revealAboveSheet(id);
+      } else {
+        updateInspectorForRelation(id, view);
+      }
+      reportSelection(id);
     });
     core.on("tap", "node", (event) => {
       if (!exploration.isExploring()) return;
@@ -598,9 +609,10 @@ export function createViewer(
    */
   function selectSearchResult(result: SearchResult): void {
     if (!cy) return;
-    const candidates = [result.id, result.iri, result.ownerId].filter((id): id is string => Boolean(id));
+    const candidates = resultIds(result);
     if (exploration.isExploring()) {
-      sheet.open();
+      // Only a hit that becomes the root opens the sheet; otherwise the start list shows.
+      if (candidates.some(exploration.canRoot)) sheet.open();
       exploration.rootFromSearch(candidates, result.label);
       return;
     }
