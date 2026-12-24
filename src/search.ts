@@ -118,14 +118,25 @@ export function searchSchema(schema: SchemaModel, rawQuery: string, limit = DEFA
  * Literals and blank nodes are left out (they have no name to look for), and
  * an element the schema results already cover is listed once.
  */
-export function searchTriples(schema: SchemaModel, graph: OntologyGraph, rawQuery: string, limit = DEFAULT_LIMIT): SearchResult[] {
+/**
+ * `canShow` limits the elements (not the schema results) to those the view
+ * can act on, such as the Explore mode's possible starting points; it applies
+ * before the limit, so it never leaves fewer results than there are.
+ */
+export function searchTriples(
+  schema: SchemaModel,
+  graph: OntologyGraph,
+  rawQuery: string,
+  limit = DEFAULT_LIMIT,
+  canShow: (id: string) => boolean = () => true,
+): SearchResult[] {
   const query = normalize(rawQuery.trim());
   if (!query || limit <= 0) return [];
   const ranked = rankSchema(schema, query);
   const covered = new Set(ranked.flatMap((r) => (r.iri ? [r.id, r.iri] : [r.id])));
   const labels = new Map(graph.nodes.map((node) => [node.id, node.label]));
   for (const node of graph.nodes) {
-    if (node.kind === "literal" || node.isBlankNode || covered.has(node.id)) continue;
+    if (node.kind === "literal" || node.isBlankNode || covered.has(node.id) || !canShow(node.id)) continue;
     const score = bestScore(labelScore(node.label, query), iriScore(node.id, query));
     if (score === undefined) continue;
     const types = (node.types ?? []).map((type) => labels.get(type) ?? type);

@@ -23,6 +23,17 @@ function cardReach(node: cytoscape.NodeSingular): number {
   return Math.max(node.width(), node.height()) / 2;
 }
 
+/** Whether `node`, put at `position`, would cover `other` where it is. */
+function overlaps(node: cytoscape.NodeSingular, position: cytoscape.Position, other: cytoscape.NodeSingular): boolean {
+  const at = other.position();
+  const halfWidth = Math.max(node.width() + other.width(), MIN_CARD_SIZE * 2) / 2;
+  const halfHeight = Math.max(node.height() + other.height(), MIN_CARD_SIZE * 2) / 2;
+  return Math.abs(position.x - at.x) < halfWidth && Math.abs(position.y - at.y) < halfHeight;
+}
+
+/** Floor for a card's size when telling overlaps, for nodes not measured yet. */
+const MIN_CARD_SIZE = 20;
+
 /**
  * Places every node that has no position yet: where the reader left it
  * before (saved per page in the "explore" namespace), or on a ring around the
@@ -43,10 +54,15 @@ function placeOnRings(
   const saved = deps.savedPositions();
   for (const [id, node] of nodesById) {
     const position = Object.hasOwn(saved, id) ? saved[id] : undefined;
-    if (!placedIds.has(id) && position) {
-      node.position({ ...position });
-      placedIds.add(id);
-    }
+    if (placedIds.has(id) || !position) continue;
+    // Saved positions from separate drawings can coincide; such a card goes on a ring instead.
+    const taken = [...placedIds].some((placedId) => {
+      const other = nodesById.get(placedId);
+      return other !== undefined && overlaps(node, position, other);
+    });
+    if (taken) continue;
+    node.position({ ...position });
+    placedIds.add(id);
   }
 
   const ringed = new Set<string>();

@@ -98,6 +98,14 @@ describe("searchSchema", () => {
 });
 
 describe("searchTriples", () => {
+  it("leaves out elements the view cannot act on, before the limit", () => {
+    const quads = parseTurtle(`@prefix ex: <http://ex.org/> .
+${Array.from({ length: 10 }, (_, i) => `ex:item${i} ex:p ex:x .`).join("\n")}`, "http://ex.org/").quads;
+    const results = searchTriples(buildSchemaModel(quads), buildGraphModel(quads), "item", 8, (id) => id !== "http://ex.org/item0");
+    expect(results).toHaveLength(8);
+    expect(results.map((r) => r.id)).not.toContain("http://ex.org/item0");
+  });
+
   const TTL = `@prefix : <https://example.org/t#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .

@@ -73,6 +73,8 @@ export interface ExplorationController {
   goTo: (id: string, how: "seed" | "step") => boolean;
   /** A toolbar search hit: roots the first of `ids` that can be explored, or opens the start list filtered by `label`. */
   rootFromSearch: (ids: readonly string[], label: string) => void;
+  /** Whether `id` can be the starting element. */
+  canRoot: (id: string) => boolean;
   expand: (id: string) => void;
   back: () => void;
   /** Closes the start list opened over a drawing; true when there was one to close. */
@@ -246,7 +248,9 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   const setMode = (mode: TriplesMode): void => {
     if (mode === triplesMode) return;
     triplesMode = mode;
-    setSelected(undefined);
+    // Leaving the Explore mode clears the selection; returning finds none,
+    // except a startIri root seeded while another mode was on screen.
+    setSelected(mode === "explore" ? drawnOrNothing(selectedId) : undefined);
     startOpen = false;
     deps.onModeChange();
     refreshChrome();
@@ -300,6 +304,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
       setSelected(id);
       return true;
     },
+    canRoot: (id: string) => index.nodes.has(id),
     rootFromSearch(ids: readonly string[], label: string): void {
       const target = ids.find((id) => index.nodes.has(id));
       if (target) {

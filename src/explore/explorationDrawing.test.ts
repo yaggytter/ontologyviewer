@@ -43,6 +43,17 @@ describe("drawExploration", () => {
     expect(cy.getElementById(`${EX}c`).position()).toEqual({ x: 70, y: 80 });
   });
 
+  it("does not restore a saved position onto a card already placed there", () => {
+    // Separate drawings laid out from scratch each start at the origin, so
+    // their saved positions can coincide.
+    const cy = cytoscape({ headless: true });
+    const saved = { [`${EX}a`]: { x: 0, y: 0 }, [`${EX}b`]: { x: 0, y: 0 }, [`${EX}c`]: { x: 0, y: -150 } };
+    drawExploration(cy, true, deps({ rootId: `${EX}a`, expandedIds: [], revealedGroupIds: [] }, saved));
+    const spots = new Set(cy.nodes().map((n) => `${Math.round(n.position().x)},${Math.round(n.position().y)}`));
+    expect(spots.size).toBe(3);
+    expect(cy.getElementById(`${EX}c`).position()).toEqual({ x: 0, y: -150 });
+  });
+
   it("keeps drawn nodes in place and adds only the new ones", () => {
     const cy = cytoscape({ headless: true });
     drawExploration(cy, true, deps({ rootId: `${EX}a`, expandedIds: [], revealedGroupIds: [] }));

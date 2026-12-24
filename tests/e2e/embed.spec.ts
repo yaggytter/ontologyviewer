@@ -194,8 +194,11 @@ test.describe("linkIris", () => {
   test("never shows in the schema view", async ({ page }) => {
     await open(page);
     const root = viewer(page, "schema-first");
-    await page.mouse.click(...(await visibleCenter(root, `${KG}Person`)));
-    await expect(root.locator(".ov-inspector h3")).toContainText("Person");
+    // The schema layout may still be animating: click again until the card is hit.
+    await expect(async () => {
+      await page.mouse.click(...(await visibleCenter(root, `${KG}Person`)));
+      await expect(root.locator(".ov-inspector h3")).toContainText("Person", { timeout: 500 });
+    }).toPass();
     await expect(root.locator(".ov-iri-link")).toHaveCount(0);
     await root.locator(".ov-btn-triples").click();
     await expect.poll(async () => (await drawn(root)).rootId).toBe(`${KG}alice`);

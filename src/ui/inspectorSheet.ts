@@ -24,7 +24,7 @@ export interface InspectorSheet {
 
 export function createInspectorSheet(root: HTMLElement, inspector: HTMLElement): InspectorSheet {
   const isCollapsed = (): boolean => inspector.classList.contains(COLLAPSED_CLASS);
-  const isNarrow = (): boolean => root.getBoundingClientRect().width < NARROW_WIDTH;
+  const isNarrow = (): boolean => contentWidth(root) < NARROW_WIDTH;
   inspector.classList.add(COLLAPSED_CLASS);
   return {
     open: () => inspector.classList.remove(COLLAPSED_CLASS),
@@ -36,6 +36,13 @@ export function createInspectorSheet(root: HTMLElement, inspector: HTMLElement):
       return sheetHeight(inspector);
     },
   };
+}
+
+/** The width a container query on the root measures: inside its border and padding. */
+function contentWidth(root: HTMLElement): number {
+  const style = root.ownerDocument.defaultView?.getComputedStyle(root);
+  const padding = (Number.parseFloat(style?.paddingLeft ?? "") || 0) + (Number.parseFloat(style?.paddingRight ?? "") || 0);
+  return root.clientWidth - padding;
 }
 
 /**

@@ -12,7 +12,8 @@ function setup(rootWidth: number, maxHeight = "52%") {
   body.appendChild(inspector);
   root.appendChild(body);
   document.body.replaceChildren(root);
-  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(rect(rootWidth, 500));
+  // clientWidth is inside the border; the container query also leaves out padding.
+  vi.spyOn(root, "clientWidth", "get").mockReturnValue(rootWidth);
   vi.spyOn(body, "getBoundingClientRect").mockReturnValue(rect(rootWidth, 400));
   vi.spyOn(inspector, "getBoundingClientRect").mockReturnValue(rect(rootWidth, 120));
   inspector.style.maxHeight = maxHeight;
@@ -20,6 +21,13 @@ function setup(rootWidth: number, maxHeight = "52%") {
 }
 
 describe("createInspectorSheet", () => {
+  it("measures narrowness inside the root's border and padding, like the container query", () => {
+    const { root, sheet } = setup(770);
+    expect(sheet.isNarrow()).toBe(false);
+    root.style.padding = "0 6px";
+    expect(sheet.isNarrow()).toBe(true);
+  });
+
   it("starts collapsed and opens and collapses on request", () => {
     const { inspector, sheet } = setup(700);
     expect(inspector.classList.contains(COLLAPSED_CLASS)).toBe(true);

@@ -10,7 +10,8 @@ import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
 import { searchSchema, searchTriples, type SearchResult } from "./search";
-import { DEFAULT_ZOOM, fitViewport, readableFitZoom, revealOffset, zoomStep } from "./viewport";
+import { DEFAULT_ZOOM, zoomStep } from "./viewport";
+import { createCanvasFit, FOCUS_PADDING } from "./ui/canvasFit";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
 import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triplesStyles } from "./graphStyles";
 import { button, createDom, element, showZoom } from "./ui/dom";
@@ -33,10 +34,6 @@ function registerPlugins(): void {
 type Position = { x: number; y: number };
 
 const PERSIST_DELAY_MS = 100;
-const FIT_PADDING = 42;
-const FOCUS_PADDING = 70;
-/** Space kept between a revealed card and the narrow Inspector sheet. */
-const REVEAL_PADDING = 12;
 
 export function createViewer(
   sourceElement: HTMLElement,
@@ -60,6 +57,10 @@ export function createViewer(
   let currentLayout: LayoutName = options.layout ?? "fcose";
   const dom = createDom(doc, root, messages, currentLayout);
   const sheet = createInspectorSheet(root, dom.inspector);
+  const fit = createCanvasFit(sheet.cover);
+  const { fitTo } = fit;
+  const fitReadable = (recalculate = true): void => fit.fitReadable(cy, recalculate);
+  const revealAboveSheet = (id: string): void => fit.reveal(cy, id);
   let status: ViewerStatus = "loading";
   let currentError: OntologyViewerError | undefined;
   let schema: SchemaModel = { entities: [], relations: [], isEmpty: true };
@@ -111,7 +112,10 @@ export function createViewer(
     input: dom.search,
     results: dom.searchResults,
     messages,
-    find: (query) => effectiveView() === "schema" ? searchSchema(schema, query) : searchTriples(schema, graph, query),
+    find: (query) => {
+      if (effectiveView() === "schema") return searchSchema(schema, query);
+      return exploration.isExploring() ? searchTriples(schema, graph, query, undefined, exploration.canRoot) : searchTriples(schema, graph, query);
+    },
     onSelect: selectSearchResult,
     onClear: clearFocus,
   });
@@ -217,6 +221,7 @@ export function createViewer(
       destroyCy();
       setUiAvailable(false);
       dom.exploration.startOverlay.hidden = true;
+      reportSelection(undefined);
       showMessage(messages.emptyOntology, "status");
       updateStats();
       return;
@@ -243,6 +248,7 @@ export function createViewer(
     destroyCy();
     setUiAvailable(false);
     dom.exploration.startOverlay.hidden = true;
+    reportSelection(undefined);
     const text = messages.parseError
       .replace("{line}", String(error.line ?? "?"))
       .replace("{col}", String(error.column ?? "?"))
@@ -259,6 +265,7 @@ export function createViewer(
     const view = effectiveView();
     const exploring = exploration.isExploring();
     // A new canvas starts with nothing selected, except the explored node.
+    if (!exploring) clearInspector();
     reportSelection(exploring ? exploration.selectedId() : undefined);
     const elements = view === "schema" ? schemaElements(schema) : exploring ? [] : allTriplesElements(graph);
     cy = cytoscape({
@@ -336,7 +343,18 @@ export function createViewer(
     const next = id?.startsWith(GROUP_ID_PREFIX) ? undefined : id;
     if (next === reportedSelection) return;
     reportedSelection = next;
-    options.onSelectionChange?.(next);
+    const listener = options.onSelectionChange;
+    if (!listener) return;
+    // Heard once the change is complete (and after render() has returned), so
+    // a host that uses the instance, or throws, cannot interrupt a drawing.
+    queueMicrotask(() => {
+      if (destroyed) return;
+      try {
+        listener(next);
+      } catch (error) {
+        globalThis.reportError?.(error);
+      }
+    });
   }
 
   function bindGraphEvents(core: cytoscape.Core, view: ViewMode): void {
@@ -355,6 +373,12 @@ export function createViewer(
       sheet.open();
       updateInspectorForRelation(event.target.id(), view);
       reportSelection(event.target.id());
+    });
+    core.on("tap", "node, edge", (event) => {
+      // Cytoscape fires no select for an element already selected.
+      if (exploration.isExploring() || !event.target.selected()) return;
+      sheet.open();
+      if (event.target.isNode()) revealAboveSheet(event.target.id());
     });
     core.on("tap", "node", (event) => {
       if (!exploration.isExploring()) return;
@@ -405,51 +429,6 @@ export function createViewer(
       schedulePersist();
     });
     cy.layout(layoutOptions(currentLayout, exploration.isExploring())).run();
-  }
-
-  /** Fits the whole drawing at a readable zoom; `recalculate: false` keeps a restored viewport, only raising an unreadable zoom. */
-  function fitReadable(recalculate = true): void {
-    if (!cy || cy.elements().empty()) return;
-    if (recalculate) return fitTo(cy, cy.elements(), FIT_PADDING);
-    const readable = readableFitZoom(cy.zoom(), cy.nodes().length);
-    if (readable > cy.zoom()) {
-      cy.zoom(readable);
-      cy.center(cy.elements());
-    }
-  }
-
-  /**
-   * Fits `elements` into the part of the canvas the narrow Inspector sheet
-   * does not cover. `readable` raises the zoom to the readable floor.
-   */
-  function fitTo(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number, readable = true): void {
-    if (elements.empty()) return;
-    core.viewport(fitViewportFor(core, elements, padding, readable));
-    const selected = core.nodes(":selected").first();
-    if (selected.nonempty()) revealAboveSheet(selected.id());
-  }
-
-  /** Pans a selected card into the part of the canvas the narrow Inspector sheet leaves; the zoom stays. */
-  function revealAboveSheet(id: string): void {
-    const node = cy?.getElementById(id);
-    if (!cy || !node || node.empty()) return;
-    const cover = sheet.cover();
-    if (cover === 0) return;
-    const box = node.renderedBoundingBox();
-    const dy = revealOffset({ top: box.y1, bottom: box.y2 }, cy.height() - cover, REVEAL_PADDING);
-    if (dy !== 0) cy.panBy({ x: 0, y: dy });
-  }
-
-  function fitViewportFor(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number, readable = true) {
-    return fitViewport({
-      box: elements.boundingBox(),
-      width: core.width(),
-      height: core.height(),
-      padding,
-      coverBottom: sheet.cover(),
-      nodeCount: core.nodes().length,
-      readable,
-    });
   }
 
   function savedPositions(namespace: LayoutNamespace): Readonly<Record<string, Position>> {
@@ -619,9 +598,9 @@ export function createViewer(
    */
   function selectSearchResult(result: SearchResult): void {
     if (!cy) return;
-    sheet.open();
     const candidates = [result.id, result.iri, result.ownerId].filter((id): id is string => Boolean(id));
     if (exploration.isExploring()) {
+      sheet.open();
       exploration.rootFromSearch(candidates, result.label);
       return;
     }
@@ -630,6 +609,7 @@ export function createViewer(
     const core = cy;
     const target = ordered.map((id) => core.getElementById(id)).find((found) => found.nonempty());
     if (!target) return;
+    sheet.open();
     cy.elements().unselect();
     target.select();
     cy.elements().removeClass("dimmed");

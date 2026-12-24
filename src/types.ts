@@ -84,7 +84,8 @@ export interface OntologyViewerInstance {
   exportPng(): Promise<Blob>;
   /**
    * Switches to the triples view's Explore mode and draws `iri` as the
-   * starting element; Back returns to the previous state. Returns false,
+   * starting element; within the Explore mode, Back returns to the previous
+   * starting element (it does not switch the view or mode back). Returns false,
    * changing nothing, when the document has no such element to draw.
    */
   explore(iri: string): boolean;
