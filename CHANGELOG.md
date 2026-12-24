@@ -4,6 +4,10 @@ All notable changes to `ontologyviewer` are recorded here. The format follows Ke
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-24
+
+This release is for embedding the viewer in articles: start the exploration from a given element, move it from the page with `explore()`, link elements to their web pages, and find individual elements with the search. It also fixes the Explore mode's layout, selection reports and narrow-width Inspector.
+
 ### Added
 
 - **`startIri` / `data-start-iri`.** The Explore mode starts from the given element instead of the start list. It only sets the starting point: `defaultView` and `triplesMode` stay as configured, and switching to the Explore mode later starts there. A document without that element shows the start list, with no error. The start leaves no empty Back step and does not take focus.
@@ -74,6 +78,7 @@ This release follows the triples view of the Ontology-Driven Development VS Code
 
 - Triples-view nodes now size to their content and wrap their label instead of using a fixed 154x54 box with `ellipsis` truncation, which is required for the folded statements to be visible.
 
+[0.4.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.4.0
 [0.3.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.2.0
 
