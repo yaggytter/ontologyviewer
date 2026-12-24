@@ -160,6 +160,31 @@ test("the toolbar search roots the exploration", async ({ page }) => {
   await expect.poll(async () => (await readGraph(root)).rootId).toBe(`${P}Person`);
 });
 
+test("the triples search finds individual elements, roots them in Explore and focuses them in All", async ({ page }) => {
+  const root = viewer(page);
+  await expect(root.locator(".ov-search")).toHaveAttribute("placeholder", "Search classes, relations, elements…");
+  await root.locator(".ov-search").fill("Carol");
+  const hit = root.locator(".ov-search-item").first();
+  await expect(hit).toContainText("Carol");
+  await expect(hit.locator(".ov-search-meta")).toHaveText("Person");
+  await hit.click();
+  await expect.poll(async () => (await readGraph(root)).rootId).toBe(`${P}carol`);
+
+  await root.locator(".ov-btn-all").click();
+  await root.locator(".ov-search").fill("Dave");
+  await root.locator(".ov-search-item").first().click();
+  const focused = await root.locator(".ov-graph").evaluate((element, id) => {
+    const cy = Reflect.get(element, "_cyreg").cy;
+    return { selected: cy.$(":selected").map((n: { id(): string }) => n.id()), dimmedDave: cy.getElementById(id).hasClass("dimmed"), dimmedSome: cy.$(".dimmed").length > 0 };
+  }, `${P}dave`);
+  expect(focused).toEqual({ selected: [`${P}dave`], dimmedDave: false, dimmedSome: true });
+
+  await root.locator(".ov-btn-schema").click();
+  await expect(root.locator(".ov-search")).toHaveAttribute("placeholder", "Search classes, relations, properties…");
+  await root.locator(".ov-search").fill("Carol");
+  await expect(root.locator(".ov-search-empty")).toBeVisible();
+});
+
 test("All draws every triple and Explore comes back where it was", async ({ page }) => {
   const root = viewer(page);
   await startFrom(root, "Alice");

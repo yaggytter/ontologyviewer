@@ -9,11 +9,12 @@ import { buildSchemaModel, type SchemaModel } from "./rdf/schemaModel";
 import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
-import { searchSchema, type SearchResult } from "./search";
+import { searchSchema, searchTriples, type SearchResult } from "./search";
 import { DEFAULT_ZOOM, readableFitZoom, zoomStep } from "./viewport";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
 import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triplesStyles } from "./graphStyles";
 import { button, createDom, element, showZoom } from "./ui/dom";
+import { createSearchBox } from "./ui/searchBox";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./ui/inspector";
 import { createExplorationController } from "./explore/explorationController";
 import { drawExploration } from "./explore/explorationDrawing";
@@ -92,6 +93,17 @@ export function createViewer(
     },
   });
   exploration.install(signal);
+
+  const searchBox = createSearchBox({
+    doc,
+    input: dom.search,
+    results: dom.searchResults,
+    messages,
+    find: (query) => effectiveView() === "schema" ? searchSchema(schema, query) : searchTriples(schema, graph, query),
+    onSelect: selectSearchResult,
+    onClear: clearFocus,
+  });
+  searchBox.install(signal);
 
   applyTheme(root, dark);
 
@@ -469,6 +481,7 @@ export function createViewer(
     dom.triplesButton.classList.toggle("active", currentView === "triples");
     dom.schemaButton.setAttribute("aria-pressed", String(currentView === "schema"));
     dom.triplesButton.setAttribute("aria-pressed", String(currentView === "triples"));
+    searchBox.setView(effectiveView());
     exploration.refreshChrome();
   }
 
@@ -527,49 +540,31 @@ export function createViewer(
     renderTripleEdgeInspector(doc, dom.inspector, edge);
   }
 
-  function performSearch(): void {
-    dom.searchResults.replaceChildren();
-    const query = dom.search.value.trim();
-    if (!query) {
-      dom.searchResults.hidden = true;
-      clearFocus();
-      return;
-    }
-    const results = searchSchema(schema, query);
-    dom.searchResults.hidden = false;
-    if (results.length === 0) {
-      const empty = element(doc, "p", "ov-search-empty");
-      empty.textContent = messages.noResults;
-      dom.searchResults.appendChild(empty);
-      return;
-    }
-    for (const result of results) dom.searchResults.appendChild(searchResultButton(doc, result, selectSearchResult));
-  }
-
-  function closeSearch(): void {
-    dom.search.value = "";
-    dom.searchResults.hidden = true;
-  }
-
+  /**
+   * Explore: roots the result (or its property, or its class). Otherwise
+   * selects it on the canvas, fits its neighborhood, and dims the rest.
+   */
   function selectSearchResult(result: SearchResult): void {
     if (!cy) return;
+    const candidates = [result.id, result.iri, result.ownerId].filter((id): id is string => Boolean(id));
     if (exploration.isExploring()) {
-      closeSearch();
-      exploration.rootFromSearch([result.id, result.ownerId].filter((id): id is string => Boolean(id)), result.label);
+      exploration.rootFromSearch(candidates, result.label);
       return;
     }
-    const id = result.ownerId ?? result.id;
-    const target = cy.getElementById(id);
-    if (target.empty()) return;
+    // The schema view draws a property on its class; the triples view draws it.
+    const ordered = effectiveView() === "schema" && result.ownerId ? [result.ownerId] : candidates;
+    const core = cy;
+    const target = ordered.map((id) => core.getElementById(id)).find((found) => found.nonempty());
+    if (!target) return;
     cy.elements().unselect();
     target.select();
     cy.elements().removeClass("dimmed");
-    const neighborhood = result.kind === "relation"
-      ? target.connectedNodes().union(target)
-      : target.closedNeighborhood();
+    // A schema relation is an edge; in the triples view it is its property's node.
+    const neighborhood = target.isEdge()
+      ? (target as cytoscape.EdgeSingular).connectedNodes().union(target)
+      : (target as cytoscape.NodeSingular).closedNeighborhood();
     cy.elements().not(neighborhood).addClass("dimmed");
     cy.fit(neighborhood, FOCUS_PADDING);
-    closeSearch();
   }
 
   /**
@@ -642,12 +637,6 @@ export function createViewer(
 
   dom.schemaButton.addEventListener("click", () => switchView("schema"), { signal });
   dom.triplesButton.addEventListener("click", () => switchView("triples"), { signal });
-  dom.search.addEventListener("input", performSearch, { signal });
-  dom.search.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    closeSearch();
-    clearFocus();
-  }, { signal });
   root.addEventListener("keydown", onKeyDown, { signal });
   root.querySelector<HTMLButtonElement>(".ov-btn-zoom-in")?.addEventListener("click", () => cy?.zoom(zoomStep(cy.zoom(), "in")), { signal });
   root.querySelector<HTMLButtonElement>(".ov-btn-zoom-out")?.addEventListener("click", () => cy?.zoom(zoomStep(cy.zoom(), "out")), { signal });
@@ -697,18 +686,6 @@ function isTypingTarget(target: EventTarget | null): boolean {
   const node = target as { tagName?: unknown; isContentEditable?: unknown } | null;
   if (!node || typeof node.tagName !== "string") return false;
   return node.isContentEditable === true || ["INPUT", "TEXTAREA", "SELECT"].includes(node.tagName.toUpperCase());
-}
-
-function searchResultButton(doc: Document, result: SearchResult, select: (result: SearchResult) => void): HTMLButtonElement {
-  const item = button(doc, `${result.label}, ${result.meta}`, "ov-search-item");
-  item.setAttribute("role", "option");
-  const label = element(doc, "span", "ov-search-label");
-  label.textContent = result.label;
-  const meta = element(doc, "span", "ov-search-meta");
-  meta.textContent = result.meta;
-  item.replaceChildren(label, meta);
-  item.addEventListener("click", () => select(result), { once: true });
-  return item;
 }
 
 function applyTheme(root: HTMLElement, dark: boolean): void {

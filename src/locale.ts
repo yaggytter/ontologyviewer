@@ -32,6 +32,7 @@ export interface Messages {
   explorationStatus: string;
   explorationCanvas: string;
   searchPlaceholder: string;
+  searchPlaceholderTriples: string;
   noResults: string;
   properties: string;
   instances: string;
@@ -91,6 +92,7 @@ const EN: Messages = {
   explorationStatus: "Explore: {0} of {1} elements",
   explorationCanvas: "Triples diagram. Press Enter to expand the selected node, Backspace to go back.",
   searchPlaceholder: "Search classes, relations, properties…",
+  searchPlaceholderTriples: "Search classes, relations, elements…",
   noResults: "No results",
   properties: "properties",
   instances: "instances",
@@ -150,6 +152,7 @@ const JA: Messages = {
   explorationStatus: "探索: {1} 要素のうち {0}",
   explorationCanvas: "トリプルの図。Enter で選んだノードを広げ、Backspace で戻ります。",
   searchPlaceholder: "クラス・関係・プロパティを検索…",
+  searchPlaceholderTriples: "クラス・関係・要素を検索…",
   noResults: "結果なし",
   properties: "プロパティ",
   instances: "インスタンス",
