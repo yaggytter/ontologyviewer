@@ -16,6 +16,7 @@ import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triple
 import { button, createDom, element, showZoom } from "./ui/dom";
 import { createSearchBox } from "./ui/searchBox";
 import { createInspectorSheet } from "./ui/inspectorSheet";
+import { iriLink } from "./ui/iriLink";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./ui/inspector";
 import { createExplorationController } from "./explore/explorationController";
 import { drawExploration } from "./explore/explorationDrawing";
@@ -94,6 +95,7 @@ export function createViewer(
       selectOnCanvas(exploration.selectedId());
     },
     onReaderPick: () => sheet.open(),
+    linkFor: options.linkIris ? (node) => iriLink(doc, node, messages) : undefined,
     onSelectionChange: (id) => {
       // Off screen (schema view, All mode) the explored node is not a
       // selection; switching views redraws and reports in renderGraph.
@@ -583,7 +585,7 @@ export function createViewer(
     }
     const node = graph.nodes.find((candidate) => candidate.id === id);
     if (!node) return clearInspector();
-    renderTripleNodeInspector(doc, dom.inspector, node, messages);
+    renderTripleNodeInspector(doc, dom.inspector, node, messages, options.linkIris ? iriLink(doc, node, messages) : undefined);
   }
 
   function updateInspectorForRelation(id: string, view: ViewMode): void {

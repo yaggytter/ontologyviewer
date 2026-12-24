@@ -80,7 +80,8 @@ test.describe("explore()", () => {
 });
 
 /** Page coordinates of the middle of a card's visible part: the readable zoom may crop cards. */
-function visibleCenter(root: Locator, id: string): Promise<[number, number]> {
+async function visibleCenter(root: Locator, id: string): Promise<[number, number]> {
+  await root.locator(".ov-graph").scrollIntoViewIfNeeded();
   return root.locator(".ov-graph").evaluate((element, nodeId) => {
     const cy = Reflect.get(element, "_cyreg").cy;
     const card = cy.getElementById(nodeId).renderedBoundingBox();
@@ -163,4 +164,50 @@ test("at 700px a click that expands refits the drawing above the open sheet", as
     const after = await boxes(root, `${KG}owl`);
     return after.inspector !== undefined && after.card.bottom <= after.inspector.top;
   }).toBe(true);
+});
+
+test.describe("linkIris", () => {
+  test("shows a safe Open link for http(s) elements in both triples modes, and nothing else", async ({ page }) => {
+    await open(page);
+    const root = viewer(page, "start");
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(ARTICLE);
+    const link = root.locator(".ov-inspector .ov-iri-link");
+    await expect(link).toHaveAttribute("href", ARTICLE);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(root.getByRole("link", { name: "Open Writing SHACL rules in a new tab" })).toBeVisible();
+
+    // The javascript: IRI is drawn but never linked.
+    await page.evaluate(() => (window as unknown as { embed: { instance(id: string): { explore(iri: string): boolean } } }).embed.instance("start").explore("javascript:alert(1)"));
+    await expect.poll(async () => (await drawn(root)).rootId).toBe("javascript:alert(1)");
+    await expect(link).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { embed: { instance(id: string): { explore(iri: string): boolean } } }).embed.instance("start").explore("urn:isbn:0451450523"));
+    await expect.poll(async () => (await drawn(root)).rootId).toBe("urn:isbn:0451450523");
+    await expect(link).toHaveCount(0);
+
+    // All: select a card with a real mouse click.
+    await root.locator(".ov-btn-all").click();
+    await page.mouse.click(...(await visibleCenter(root, "https://example.org/blog/owl-intro")));
+    await expect(link).toHaveAttribute("href", "https://example.org/blog/owl-intro");
+  });
+
+  test("never shows in the schema view", async ({ page }) => {
+    await open(page);
+    const root = viewer(page, "schema-first");
+    await page.mouse.click(...(await visibleCenter(root, `${KG}Person`)));
+    await expect(root.locator(".ov-inspector h3")).toContainText("Person");
+    await expect(root.locator(".ov-iri-link")).toHaveCount(0);
+    await root.locator(".ov-btn-triples").click();
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(`${KG}alice`);
+    await expect(root.locator(".ov-iri-link")).toHaveAttribute("href", `${KG}alice`);
+  });
+
+  test("is off by default", async ({ page }) => {
+    await open(page);
+    const root = viewer(page, "missing");
+    await page.evaluate(() => (window as unknown as { embed: { instance(id: string): { explore(iri: string): boolean } } }).embed.instance("missing").explore("https://example.org/kg#a"));
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(`${KG}a`);
+    await expect(root.locator(".ov-inspector .ov-exploration-title")).toHaveText("a");
+    await expect(root.locator(".ov-iri-link")).toHaveCount(0);
+  });
 });

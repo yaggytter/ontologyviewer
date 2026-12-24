@@ -6,6 +6,7 @@ import { createDom, type ViewerDom } from "../ui/dom";
 import type { ViewMode } from "../types";
 import { createExplorationController, type ExplorationController } from "./explorationController";
 import { GROUP_THRESHOLD } from "./exploreTriples";
+import { iriLink } from "../ui/iriLink";
 
 const EX = "http://ex.org/";
 const messages = getMessages("en");
@@ -29,7 +30,7 @@ interface Harness {
   abort: AbortController;
 }
 
-function setup(initialMode: "explore" | "all" = "explore"): Harness {
+function setup(initialMode: "explore" | "all" = "explore", linkFor?: (node: { id: string; label: string }) => HTMLElement | undefined): Harness {
   document.body.replaceChildren();
   const root = document.createElement("section");
   root.className = "ontologyviewer-root";
@@ -51,6 +52,7 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
     onExplorationChange,
     onSelectionChange,
     onReaderPick,
+    linkFor,
   });
   const abort = new AbortController();
   controller.install(abort.signal);
@@ -306,5 +308,20 @@ describe("exploration controller", () => {
     expect(h.onReaderPick).toHaveBeenCalledTimes(1);
     buttonWithText(h.dom.inspector, "Expand (+1)").click();
     expect(h.onReaderPick).toHaveBeenCalledTimes(2);
+  });
+
+  describe("linkIris", () => {
+    it("shows the Open link under the selected element's name only when asked", () => {
+      const linked = setup("explore", (node) => iriLink(document, { ...node, kind: "individual" }, messages));
+      linked.controller.pickRoot(`${EX}alice`);
+      const link = linked.dom.inspector.querySelector<HTMLAnchorElement>(".ov-iri-link")!;
+      expect(link.href).toBe(`${EX}alice`);
+      expect(link.getAttribute("aria-label")).toBe("Open Alice in a new tab");
+      expect(link.closest(".ov-iri-link-row")?.previousElementSibling?.textContent).toBe("Alice");
+
+      const plain = setup();
+      plain.controller.pickRoot(`${EX}alice`);
+      expect(plain.dom.inspector.querySelector(".ov-iri-link")).toBeNull();
+    });
   });
 });

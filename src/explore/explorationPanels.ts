@@ -108,9 +108,18 @@ export interface DrawnState {
 export interface ConnectionsCallbacks {
   onPickRoot: (id: string) => void;
   onExpand: (id: string) => void;
+  /** The `linkIris` link for the selected element, if it has one. */
+  linkFor?: (node: ExploredNode) => HTMLElement | undefined;
 }
 
 /** Fills `container` with the selected node's types, values and connections. */
+/** Holds the `linkIris` link under the element's name. */
+export function linkRow(doc: Document, link: HTMLElement): HTMLElement {
+  const row = element(doc, "p", "ov-iri-link-row");
+  row.appendChild(link);
+  return row;
+}
+
 export function renderConnections(
   container: HTMLElement,
   messages: Messages,
@@ -130,6 +139,8 @@ export function renderConnections(
   title.title = node.id;
   title.tabIndex = -1;
   container.appendChild(title);
+  const link = callbacks.linkFor?.(node);
+  if (link) container.appendChild(linkRow(doc, link));
   if (node.comment) {
     const description = element(doc, "p", "ov-inspector-desc");
     description.textContent = node.comment;

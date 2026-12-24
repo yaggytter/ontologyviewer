@@ -12,6 +12,7 @@
 - API/data attributes, dimensions, enum options, base IRIs, storage keys, persisted JSON, coordinates, zoom, and pan are validated at boundaries.
 - Prototype-sensitive persisted/prefix keys are rejected.
 - There is no `fetch`, XHR, WebSocket, beacon, telemetry, cookie, or external IRI dereference.
+- The `linkIris` option (off by default) adds an "Open" link to the triples view's Inspector. The viewer still never fetches the IRI: only a reader's own click opens it, in a new tab with `rel="noopener noreferrer"`. The IRI is parsed with `URL`, and only `http:` and `https:` URLs become links; `javascript:`, `data:` and every other scheme, literals and blank nodes get none.
 - CSS selectors are scoped to `.ontologyviewer-root`.
 - `destroy()` releases Cytoscape, observers, media listeners, DOM listeners, timers, root DOM, and registry references.
 - Dependencies are exact and locked; CI audits all dependencies and checks the packed consumer.
@@ -22,7 +23,7 @@ Default style injection requires an inline style element. External-CSS mode (`in
 
 ## Supported versions
 
-The latest 0.1.x release receives fixes while 0.1 is current. A formal long-term support policy will begin with 1.0.
+The latest 0.x minor release receives fixes. A formal long-term support policy will begin with 1.0.
 
 ## Reporting
 

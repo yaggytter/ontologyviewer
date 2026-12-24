@@ -9,6 +9,7 @@ import {
   exploreView,
   neighborGroups,
   type ExplorationIndex,
+  type ExploredNode,
   type ExploredView,
 } from "./exploreTriples";
 import {
@@ -41,6 +42,8 @@ export interface ExplorationControllerDeps {
   onExplorationChange: () => void;
   /** The node whose connections the Inspector lists changed, by any control. */
   onSelectionChange?: (id: string | undefined) => void;
+  /** The `linkIris` link for an element, when the option is on. */
+  linkFor?: (node: ExploredNode) => HTMLElement | undefined;
   /** The reader picked from the start or connections list (before the drawing moves). */
   onReaderPick?: () => void;
 }
@@ -206,7 +209,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
       messages,
       node,
       node ? neighborGroups(index, node.id) : [],
-      { onPickRoot: pickRootFromList, onExpand: expandFromList },
+      { onPickRoot: pickRootFromList, onExpand: expandFromList, linkFor: deps.linkFor },
       {
         neighbor: (id) => currentView.nodes.find((n) => n.id === id),
         collapsedCount: (id) => currentView.groups.find((g) => g.id === id)?.count ?? 0,

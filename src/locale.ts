@@ -34,6 +34,8 @@ export interface Messages {
   searchPlaceholder: string;
   searchPlaceholderTriples: string;
   noResults: string;
+  openIri: string;
+  openIriLabel: string;
   properties: string;
   instances: string;
   relations: string;
@@ -94,6 +96,8 @@ const EN: Messages = {
   searchPlaceholder: "Search classes, relations, properties…",
   searchPlaceholderTriples: "Search classes, relations, elements…",
   noResults: "No results",
+  openIri: "Open",
+  openIriLabel: "Open {0} in a new tab",
   properties: "properties",
   instances: "instances",
   relations: "Relations",
@@ -154,6 +158,8 @@ const JA: Messages = {
   searchPlaceholder: "クラス・関係・プロパティを検索…",
   searchPlaceholderTriples: "クラス・関係・要素を検索…",
   noResults: "結果なし",
+  openIri: "開く",
+  openIriLabel: "{0}を新しいタブで開く",
   properties: "プロパティ",
   instances: "インスタンス",
   relations: "関係",
