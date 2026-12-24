@@ -23,3 +23,48 @@ export function zoomStep(current: number, direction: "in" | "out"): number {
 export function zoomLabel(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
+
+export interface FitRequest {
+  /** The drawing's bounding box, in model coordinates. */
+  box: { x1: number; y1: number; x2: number; y2: number };
+  /** The canvas size, in pixels. */
+  width: number;
+  height: number;
+  padding: number;
+  /** Pixels at the bottom of the canvas covered by an overlay (the narrow Inspector). */
+  coverBottom: number;
+  nodeCount: number;
+  /** Raise the zoom to the readable floor (default true). */
+  readable?: boolean;
+}
+
+/** Room the fit always keeps, however much an overlay claims. */
+const MIN_VISIBLE_HEIGHT = 80;
+
+/**
+ * Where to zoom and pan so the box fits the part of the canvas nothing
+ * covers, at a readable zoom: `cy.fit` plus the readable floor, but with the
+ * covered strip at the bottom left out.
+ */
+export function fitViewport(request: FitRequest): { zoom: number; pan: { x: number; y: number } } {
+  const { box, width, padding, nodeCount } = request;
+  const visibleHeight = Math.max(MIN_VISIBLE_HEIGHT, request.height - Math.max(0, request.coverBottom));
+  const boxWidth = Math.max(1, box.x2 - box.x1);
+  const boxHeight = Math.max(1, box.y2 - box.y1);
+  const fitted = Math.min((width - 2 * padding) / boxWidth, (visibleHeight - 2 * padding) / boxHeight);
+  const zoom = request.readable === false ? clampZoom(fitted) : readableFitZoom(clampZoom(fitted), nodeCount);
+  const centerX = (box.x1 + box.x2) / 2;
+  const centerY = (box.y1 + box.y2) / 2;
+  return { zoom, pan: { x: width / 2 - centerX * zoom, y: visibleHeight / 2 - centerY * zoom } };
+}
+
+/**
+ * Vertical pan (≤ 0) that lifts a card above a cover starting at
+ * `visibleBottom`, without pushing its top past the canvas's top edge.
+ */
+export function revealOffset(card: { top: number; bottom: number }, visibleBottom: number, padding: number): number {
+  const needed = card.bottom + padding - visibleBottom;
+  if (needed <= 0) return 0;
+  const lift = Math.min(needed, card.top - padding);
+  return lift > 0 ? -lift : 0;
+}

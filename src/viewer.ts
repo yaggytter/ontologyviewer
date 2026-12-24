@@ -10,11 +10,12 @@ import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
 import { searchSchema, searchTriples, type SearchResult } from "./search";
-import { DEFAULT_ZOOM, readableFitZoom, zoomStep } from "./viewport";
+import { DEFAULT_ZOOM, fitViewport, readableFitZoom, revealOffset, zoomStep } from "./viewport";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
 import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triplesStyles } from "./graphStyles";
 import { button, createDom, element, showZoom } from "./ui/dom";
 import { createSearchBox } from "./ui/searchBox";
+import { createInspectorSheet } from "./ui/inspectorSheet";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./ui/inspector";
 import { createExplorationController } from "./explore/explorationController";
 import { drawExploration } from "./explore/explorationDrawing";
@@ -33,6 +34,8 @@ type Position = { x: number; y: number };
 const PERSIST_DELAY_MS = 100;
 const FIT_PADDING = 42;
 const FOCUS_PADDING = 70;
+/** Space kept between a revealed card and the narrow Inspector sheet. */
+const REVEAL_PADDING = 12;
 
 export function createViewer(
   sourceElement: HTMLElement,
@@ -55,6 +58,7 @@ export function createViewer(
 
   let currentLayout: LayoutName = options.layout ?? "fcose";
   const dom = createDom(doc, root, messages, currentLayout);
+  const sheet = createInspectorSheet(root, dom.inspector);
   let status: ViewerStatus = "loading";
   let currentError: OntologyViewerError | undefined;
   let schema: SchemaModel = { entities: [], relations: [], isEmpty: true };
@@ -89,6 +93,7 @@ export function createViewer(
       drawExplorationNow(false);
       selectOnCanvas(exploration.selectedId());
     },
+    onReaderPick: () => sheet.open(),
     onSelectionChange: (id) => {
       // Off screen (schema view, All mode) the explored node is not a
       // selection; switching views redraws and reports in renderGraph.
@@ -161,6 +166,8 @@ export function createViewer(
       ensureAlive();
       if (status !== "ready" || typeof iri !== "string" || !exploration.goTo(iri, "step")) return false;
       currentView = "triples";
+      // The host asked, not the reader: keep the narrow sheet off the drawing.
+      sheet.collapse();
       clearInspector();
       renderGraph();
       updateViewButtons();
@@ -324,13 +331,16 @@ export function createViewer(
     core.on("select", "node", (event) => {
       const id = event.target.id() as string;
       if (syncingSelection || id.startsWith(GROUP_ID_PREFIX)) return;
+      sheet.open();
       // The exploration reports its own selection changes (onSelectionChange above).
       if (exploration.isExploring()) return exploration.select(id);
       updateInspectorForNode(id, view);
       reportSelection(id);
+      revealAboveSheet(id);
     });
     core.on("select", "edge", (event) => {
       if (exploration.isExploring()) return;
+      sheet.open();
       updateInspectorForRelation(event.target.id(), view);
       reportSelection(event.target.id());
     });
@@ -338,8 +348,13 @@ export function createViewer(
       if (!exploration.isExploring()) return;
       const id = event.target.id() as string;
       dom.graph.focus({ preventScroll: true });
-      if (!id.startsWith(GROUP_ID_PREFIX)) exploration.select(id);
+      // Open before expanding, so the fit after the redraw leaves room for the sheet.
+      if (!id.startsWith(GROUP_ID_PREFIX)) {
+        sheet.open();
+        exploration.select(id);
+      }
       exploration.expand(id);
+      revealAboveSheet(id);
     });
     core.on("tap", (event) => {
       if (event.target !== core) return;
@@ -380,24 +395,47 @@ export function createViewer(
     cy.layout(layoutOptions(currentLayout, exploration.isExploring())).run();
   }
 
+  /** Fits the whole drawing at a readable zoom; `recalculate: false` keeps a restored viewport, only raising an unreadable zoom. */
   function fitReadable(recalculate = true): void {
     if (!cy || cy.elements().empty()) return;
-    if (recalculate) cy.fit(cy.elements(), FIT_PADDING);
-    bumpToReadableZoom(cy, cy.elements());
-  }
-
-  function fitTo(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number): void {
-    if (elements.empty()) return;
-    core.fit(elements, padding);
-    bumpToReadableZoom(core, elements);
-  }
-
-  function bumpToReadableZoom(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue): void {
-    const next = readableFitZoom(core.zoom(), core.nodes().length);
-    if (next > core.zoom()) {
-      core.zoom(next);
-      core.center(elements);
+    if (recalculate) return fitTo(cy, cy.elements(), FIT_PADDING);
+    const readable = readableFitZoom(cy.zoom(), cy.nodes().length);
+    if (readable > cy.zoom()) {
+      cy.zoom(readable);
+      cy.center(cy.elements());
     }
+  }
+
+  /**
+   * Fits `elements` into the part of the canvas the narrow Inspector sheet
+   * does not cover. `readable` raises the zoom to the readable floor.
+   */
+  function fitTo(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number, readable = true): void {
+    if (elements.empty()) return;
+    core.viewport(fitViewportFor(core, elements, padding, readable));
+  }
+
+  /** Pans a selected card up out from under the narrow Inspector sheet; the zoom stays. */
+  function revealAboveSheet(id: string): void {
+    const node = cy?.getElementById(id);
+    if (!cy || !node || node.empty()) return;
+    const cover = sheet.cover();
+    if (cover === 0) return;
+    const box = node.renderedBoundingBox();
+    const dy = revealOffset({ top: box.y1, bottom: box.y2 }, cy.height() - cover, REVEAL_PADDING);
+    if (dy !== 0) cy.panBy({ x: 0, y: dy });
+  }
+
+  function fitViewportFor(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number, readable = true) {
+    return fitViewport({
+      box: elements.boundingBox(),
+      width: core.width(),
+      height: core.height(),
+      padding,
+      coverBottom: sheet.cover(),
+      nodeCount: core.nodes().length,
+      readable,
+    });
   }
 
   function savedPositions(namespace: LayoutNamespace): Readonly<Record<string, Position>> {
@@ -458,7 +496,7 @@ export function createViewer(
     const node = cy.getElementById(id);
     cy.elements().removeClass("dimmed");
     cy.elements().not(node.closedNeighborhood()).addClass("dimmed");
-    cy.fit(node.closedNeighborhood(), FOCUS_PADDING);
+    fitTo(cy, node.closedNeighborhood(), FOCUS_PADDING, false);
   }
 
   function clearFocus(): void {
@@ -522,8 +560,8 @@ export function createViewer(
     dom.exportButton.disabled = !cy || cy.elements().empty();
   }
 
+  /** Empties the Inspector, keeping its close button. Opening it is for the reader's own actions. */
   function resetInspector(): void {
-    dom.inspector.hidden = false;
     dom.inspector.replaceChildren();
     dom.inspector.appendChild(button(doc, messages.close, "ov-inspector-close", "×"));
   }
@@ -567,6 +605,7 @@ export function createViewer(
    */
   function selectSearchResult(result: SearchResult): void {
     if (!cy) return;
+    sheet.open();
     const candidates = [result.id, result.iri, result.ownerId].filter((id): id is string => Boolean(id));
     if (exploration.isExploring()) {
       exploration.rootFromSearch(candidates, result.label);
@@ -585,7 +624,7 @@ export function createViewer(
       ? (target as cytoscape.EdgeSingular).connectedNodes().union(target)
       : (target as cytoscape.NodeSingular).closedNeighborhood();
     cy.elements().not(neighborhood).addClass("dimmed");
-    cy.fit(neighborhood, FOCUS_PADDING);
+    fitTo(cy, neighborhood, FOCUS_PADDING, false);
   }
 
   /**
@@ -670,7 +709,8 @@ export function createViewer(
   dom.exportButton.addEventListener("click", downloadPng, { signal });
   root.addEventListener("click", (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest(".ov-inspector-close")) dom.inspector.hidden = true;
+    // Closing only hides the sheet: the diagram stays where it is.
+    if (target instanceof Element && target.closest(".ov-inspector-close")) sheet.collapse();
   }, { signal });
   dom.layout.addEventListener("change", () => {
     currentLayout = dom.layout.value === "dagre" ? "dagre" : "fcose";

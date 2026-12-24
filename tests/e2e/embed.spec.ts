@@ -78,3 +78,89 @@ test.describe("explore()", () => {
     expect(message).toContain("destroyed");
   });
 });
+
+/** Page coordinates of the middle of a card's visible part: the readable zoom may crop cards. */
+function visibleCenter(root: Locator, id: string): Promise<[number, number]> {
+  return root.locator(".ov-graph").evaluate((element, nodeId) => {
+    const cy = Reflect.get(element, "_cyreg").cy;
+    const card = cy.getElementById(nodeId).renderedBoundingBox();
+    const box = element.getBoundingClientRect();
+    const top = Math.max(card.y1, 0);
+    const bottom = Math.min(card.y2, box.height);
+    const left = Math.max(card.x1, 0);
+    const right = Math.min(card.x2, box.width);
+    return [box.x + (left + right) / 2, box.y + (top + bottom) / 2] as [number, number];
+  }, id);
+}
+
+/** Page-space boxes of a node's card, the canvas and the Inspector. */
+function boxes(root: Locator, id: string) {
+  return root.evaluate((element, nodeId) => {
+    const graph = element.querySelector<HTMLElement>(".ov-graph")!;
+    const cy = Reflect.get(graph, "_cyreg").cy;
+    const card = cy.getElementById(nodeId).renderedBoundingBox();
+    const g = graph.getBoundingClientRect();
+    const inspector = element.querySelector<HTMLElement>(".ov-inspector")!;
+    const i = inspector.getBoundingClientRect();
+    const shown = getComputedStyle(inspector).display !== "none" && !inspector.hidden;
+    return {
+      card: { top: g.top + card.y1, bottom: g.top + card.y2, left: g.left + card.x1, right: g.left + card.x2 },
+      graph: { top: g.top, bottom: g.bottom, left: g.left, right: g.right },
+      inspector: shown ? { top: i.top, bottom: i.bottom, left: i.left, right: i.right } : undefined,
+    };
+  }, id);
+}
+
+for (const width of [700, 375]) {
+  test(`at ${width}px the first drawing's root is on screen and the Inspector waits for the reader`, async ({ page }) => {
+    await open(page, width);
+    const root = viewer(page, "start");
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(ARTICLE);
+    const first = await boxes(root, ARTICLE);
+    expect(first.inspector).toBeUndefined();
+    expect(first.card.top).toBeGreaterThanOrEqual(first.graph.top);
+    expect(first.card.bottom).toBeLessThanOrEqual(first.graph.bottom);
+    expect(first.card.left).toBeGreaterThanOrEqual(first.graph.left);
+    expect(first.card.right).toBeLessThanOrEqual(first.graph.right);
+
+    // A click on the root card opens the sheet and lifts the card above it.
+    await page.mouse.click(...(await visibleCenter(root, ARTICLE)));
+    await expect(root.locator(".ov-inspector")).toBeVisible();
+    await expect.poll(async () => {
+      const after = await boxes(root, ARTICLE);
+      return after.inspector !== undefined && after.card.bottom <= after.inspector.top && after.card.top >= after.graph.top;
+    }).toBe(true);
+
+    // Closing only hides the sheet; the diagram does not move.
+    const before = await boxes(root, ARTICLE);
+    await root.locator(".ov-inspector-close").click();
+    await expect(root.locator(".ov-inspector")).toBeHidden();
+    expect((await boxes(root, ARTICLE)).card).toEqual(before.card);
+
+    // The next selection opens it again.
+    await page.mouse.click(...(await visibleCenter(root, ARTICLE)));
+    await expect(root.locator(".ov-inspector")).toBeVisible();
+  });
+}
+
+test("at a wide width the Inspector stays a side column, as before", async ({ page }) => {
+  await open(page, 1200);
+  const root = viewer(page, "start");
+  await expect.poll(async () => (await drawn(root)).rootId).toBe(ARTICLE);
+  const wide = await boxes(root, ARTICLE);
+  expect(wide.inspector).toBeDefined();
+  expect(wide.inspector!.left).toBeGreaterThanOrEqual(wide.graph.right - 1);
+});
+
+test("at 700px a click that expands refits the drawing above the open sheet", async ({ page }) => {
+  await open(page, 700);
+  const root = viewer(page, "start");
+  await expect.poll(async () => (await drawn(root)).rootId).toBe(ARTICLE);
+  await page.mouse.click(...(await visibleCenter(root, `${KG}owl`)));
+  await expect.poll(async () => (await drawn(root)).ids).toContain("https://example.org/blog/owl-intro");
+  await expect(root.locator(".ov-inspector")).toBeVisible();
+  await expect.poll(async () => {
+    const after = await boxes(root, `${KG}owl`);
+    return after.inspector !== undefined && after.card.bottom <= after.inspector.top;
+  }).toBe(true);
+});

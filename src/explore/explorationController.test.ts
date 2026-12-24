@@ -25,6 +25,7 @@ interface Harness {
   onModeChange: ReturnType<typeof vi.fn>;
   onExplorationChange: ReturnType<typeof vi.fn>;
   onSelectionChange: ReturnType<typeof vi.fn>;
+  onReaderPick: ReturnType<typeof vi.fn>;
   abort: AbortController;
 }
 
@@ -38,6 +39,7 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
   const onModeChange = vi.fn();
   const onExplorationChange = vi.fn();
   const onSelectionChange = vi.fn();
+  const onReaderPick = vi.fn();
   const controller = createExplorationController({
     elements: dom.exploration,
     messages,
@@ -48,12 +50,13 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
     onModeChange,
     onExplorationChange,
     onSelectionChange,
+    onReaderPick,
   });
   const abort = new AbortController();
   controller.install(abort.signal);
   controller.setGraph(buildGraphModel(parseTurtle(TTL, EX).quads));
   controller.refreshChrome();
-  return { dom, controller, view, onModeChange, onExplorationChange, onSelectionChange, abort };
+  return { dom, controller, view, onModeChange, onExplorationChange, onSelectionChange, onReaderPick, abort };
 }
 
 function buttonWithText(container: HTMLElement, text: string): HTMLButtonElement {
@@ -288,5 +291,20 @@ describe("exploration controller", () => {
       expect(h.controller.goTo("http://www.w3.org/2002/07/owl#Class", "seed")).toBe(false);
       expect(h.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}bob`);
     });
+  });
+
+  it("tells the viewer when the reader picks from a list, before the drawing moves, and not otherwise", () => {
+    const order: string[] = [];
+    h.onReaderPick.mockImplementation(() => order.push("pick"));
+    h.onExplorationChange.mockImplementation(() => order.push("draw"));
+    buttonWithText(h.dom.exploration.startOverlay, "Alice").click();
+    expect(order).toEqual(["pick", "draw"]);
+    h.controller.refreshChrome();
+    h.controller.pickRoot(`${EX}bob`);
+    h.controller.goTo(`${EX}alice`, "step");
+    h.controller.refreshChrome(); // what the viewer does after goTo
+    expect(h.onReaderPick).toHaveBeenCalledTimes(1);
+    buttonWithText(h.dom.inspector, "Expand (+1)").click();
+    expect(h.onReaderPick).toHaveBeenCalledTimes(2);
   });
 });

@@ -314,6 +314,8 @@
     box-shadow: 0 -8px 24px rgb(0 0 0 / 22%);
   }
   .ontologyviewer-root .ov-inspector-close { display: block; }
+  /* Collapsed until the reader selects something; a wide root ignores it. */
+  .ontologyviewer-root .ov-inspector.ov-inspector-collapsed { display: none; }
   .ontologyviewer-root .ov-search-dropdown { top: 92px; left: 10px; width: calc(100% - 20px); }
   .ontologyviewer-root .ov-footer { align-items: flex-start; }
 }

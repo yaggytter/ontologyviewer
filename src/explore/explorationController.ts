@@ -41,6 +41,8 @@ export interface ExplorationControllerDeps {
   onExplorationChange: () => void;
   /** The node whose connections the Inspector lists changed, by any control. */
   onSelectionChange?: (id: string | undefined) => void;
+  /** The reader picked from the start or connections list (before the drawing moves). */
+  onReaderPick?: () => void;
 }
 
 export interface ExplorationController {
@@ -152,6 +154,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   };
 
   const pickRootFromList = (id: string): void => {
+    deps.onReaderPick?.();
     pickRoot(id);
     focusList();
   };
@@ -168,6 +171,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
 
   /** Expanding from the connections list also selects the node, so its list follows. */
   const expandFromList = (id: string): void => {
+    deps.onReaderPick?.();
     if (!id.startsWith(GROUP_ID_PREFIX)) setSelected(id);
     expand(id);
     renderSide();
