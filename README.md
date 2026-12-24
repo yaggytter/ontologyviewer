@@ -52,7 +52,9 @@ await manager.ready;
 - Schema cards with datatype properties, icons, color hints, cardinality, inferred-relation styling, statistics, legend, and read-only Inspector.
 - Triples view that explores from a starting element (default). It lists the best-connected elements to start from; pick one, or a toolbar search hit, and it draws that element and what is one edge away. Click a node (or select it and press Enter) to expand it; **Back**, Backspace or Alt+← undoes a step. Literal values and standard-vocabulary values are rows on their subject's card, `rdf:type` is a type chip, more than 8 edges with the same predicate collapse into "+N more", and `rdfs:domain`/`range`/`subClassOf`/`subPropertyOf` edges stay hidden unless **Schema statements** is on. The Inspector lists the selected node's connections by predicate, so the graph can be explored with the keyboard alone.
 - **All** mode draws every parsed triple at once. Set `triplesMode: "all"` or `data-triples-mode="all"` to start there.
-- Search, neighborhood focus, pan, zoom, fit, fCoSE/Dagre layouts, node dragging, and PNG export.
+- Start the exploration from a given element with `startIri` / `data-start-iri`, or move it later with `instance.explore(iri)`. Back undoes `explore()`.
+- Optional "Open" links for elements whose IRI is an http(s) URL (`linkIris` / `data-link-iris`, off by default). Only the reader's own click opens one, in a new tab.
+- Search (in the triples view it also finds individual elements by name or IRI), neighborhood focus, pan, zoom, fit, fCoSE/Dagre layouts, node dragging, and PNG export.
 - Language-tagged labels and comments (`rdfs:label "Component"@en, "部品"@ja`) are shown in the viewer's language: an explicit `locale`, or the browser's language for `auto`. Untagged documents render as before.
 - Multiple isolated viewers in one document.
 - English and Japanese UI; automatic light/dark theme tracking.
@@ -73,6 +75,8 @@ await manager.ready;
   data-layout="dagre"
   data-default-view="schema"
   data-triples-mode="explore"
+  data-start-iri="https://example.org/harbor-market#vendor-ana"
+  data-link-iris
   data-base-iri="https://example.org/base/"
   data-storage-key="harbor-market"
 >...</script>
@@ -88,6 +92,8 @@ const instance = ontologyviewer.render(source, {
   baseIri: "https://example.org/base/",
   defaultView: "schema",
   triplesMode: "explore", // or "all" to draw every triple
+  startIri: "https://example.org/harbor-market#vendor-ana", // omit for the start list
+  linkIris: false, // true adds "Open" links for http(s) IRIs
   layout: "fcose",
   storageKey: "example-layout", // omit to disable persistence
   onError(error) {
@@ -99,6 +105,7 @@ await instance.update(nextTurtle);
 instance.fit();
 instance.runLayout("dagre");
 const png: Blob = await instance.exportPng();
+instance.explore("https://example.org/harbor-market#stall-7"); // false if the document lacks it
 instance.destroy();
 
 ontologyviewer.getInstance(source); // undefined after destroy()

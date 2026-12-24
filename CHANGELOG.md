@@ -4,6 +4,20 @@ All notable changes to `ontologyviewer` are recorded here. The format follows Ke
 
 ## [Unreleased]
 
+### Added
+
+- **`startIri` / `data-start-iri`.** The Explore mode starts from the given element instead of the start list. It only sets the starting point: `defaultView` and `triplesMode` stay as configured, and switching to the Explore mode later starts there. A document without that element shows the start list, with no error. The start leaves no empty Back step and does not take focus.
+- **`instance.explore(iri): boolean`.** Switches to the triples view's Explore mode and draws `iri` as the starting element; Back undoes it. When the Explore mode is already on screen, the cards the new root shares with the drawing stay put. An IRI the document cannot draw returns `false` and changes nothing; a destroyed instance throws, like the other methods.
+- **`linkIris` / `data-link-iris`** (off by default). The triples view's Inspector, in both modes, shows an "Open" link under the selected element's name when its IRI is an `http:` or `https:` URL. Other schemes (including `javascript:` and `data:`), literals, blank nodes and the Schema view get none. The link opens a new tab with `rel="noopener noreferrer"` and is named for the element ("Open Vehicle in a new tab").
+- **The triples view's search finds individual elements** by name, IRI or local name, with their types as the hint. Picking one makes it the starting element in the Explore mode, or selects it and dims the rest in the All mode. Literals and blank nodes are left out, and the Schema view's search is unchanged. The search field's hint says what it finds in each view.
+- `examples/start-and-links.html` shows `startIri`, `linkIris` and `explore()`.
+
+### Fixed
+
+- Picking a starting element that shares nothing with the current drawing (from search, a list or `explore()`) stacked every card at one point. Such a drawing is now laid out from scratch; a drawing that keeps cards still leaves them where they were.
+- `onSelectionChange` was sometimes not called in the Explore mode, for example after picking from the start list, a connections row, or Back. It is now called once for each change, whatever caused it: never twice in a row with the same id, `undefined` when the selection is cleared, and never with a "+N more" group's id.
+- At widths below 760px the Inspector sheet opened with every drawing and could hide the starting element. It now waits for the reader to select something, fits leave out the part it covers, and closing it leaves the diagram where it is.
+
 ## [0.3.0] — 2026-12-14
 
 This release follows the triples view of the Ontology-Driven Development VS Code extension 0.9.0, and its display-language labels.

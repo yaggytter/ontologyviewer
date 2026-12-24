@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ontology Viewer — Start element and Open links</title>
+  <link rel="stylesheet" href="./example.css">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1200px; margin: 0 auto; padding: 24px; background: #f9fafb; }
+    h1 { color: #1e293b; }
+    p { color: #475569; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <h1>Start element and Open links</h1>
+  <nav class="example-nav" aria-label="Example navigation">
+    <a href="./index.html">← Main demo</a>
+  </nav>
+  <p>
+    <code>data-start-iri</code> starts the Explore mode from the reading list instead of the start list.
+    <code>data-link-iris</code> adds an “Open” link to the Inspector for elements whose IRI is an http(s) URL;
+    the topics below use <code>urn:</code> IRIs, so they get none. The buttons call <code>instance.explore(iri)</code>; Back undoes each call.
+  </p>
+  <div class="controls" role="group" aria-label="Explore from">
+    <button type="button" data-explore="urn:example:topic:shacl" disabled>Explore the SHACL topic</button>
+    <button type="button" data-explore="https://example.org/articles/open-world" disabled>Explore the open-world article</button>
+    <button type="button" data-explore="https://example.org/reading-list" disabled>Back to the reading list</button>
+  </div>
+  <div class="example-status" data-example-status role="status">
+    Viewer is starting. If this message remains, run <code>npm run examples</code> and use the HTTP URL instead of opening this file directly.
+  </div>
+
+  <script type="text/turtle" id="reading-list" class="ontologyviewer" data-height="560px" data-default-view="triples"
+    data-start-iri="https://example.org/reading-list" data-link-iris>
+@prefix : <https://example.org/reading#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+:ReadingList a owl:Class ; rdfs:label "Reading list" .
+:Article a owl:Class ; rdfs:label "Article" .
+:Topic a owl:Class ; rdfs:label "Topic" .
+:includes a owl:ObjectProperty ; rdfs:label "includes" .
+:about a owl:ObjectProperty ; rdfs:label "about" .
+
+<https://example.org/reading-list> a :ReadingList ; rdfs:label "Ontology reading list" ;
+  :includes <https://example.org/articles/shapes>, <https://example.org/articles/open-world>, <https://example.org/articles/vocabularies> .
+<https://example.org/articles/shapes> a :Article ; rdfs:label "Checking data with SHACL shapes" ; :about <urn:example:topic:shacl> .
+<https://example.org/articles/open-world> a :Article ; rdfs:label "Open world, closed checks" ; :about <urn:example:topic:shacl>, <urn:example:topic:owl> .
+<https://example.org/articles/vocabularies> a :Article ; rdfs:label "Linking vocabularies without merging" ; :about <urn:example:topic:owl> .
+<urn:example:topic:shacl> a :Topic ; rdfs:label "SHACL" .
+<urn:example:topic:owl> a :Topic ; rdfs:label "OWL" .
+  </script>
+
+  <script type="module" src="./start-and-links.mjs"></script>
+</body>
+</html>

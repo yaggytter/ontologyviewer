@@ -10,6 +10,16 @@ The locale also picks among language-tagged `rdfs:label`, `skos:prefLabel` and `
 
 In the Explore mode, keys are heard on the viewer itself, never on the host page: Enter expands the selected node, Backspace or Alt+← goes back, and Escape closes a start list opened over a drawing. None of them act while focus is in a text field. Click the diagram, or Tab to it, to give it focus.
 
+## Narrow widths
+
+Below 760px the Inspector is a sheet over the bottom of the diagram. It stays closed for the first drawing and after `startIri` or `explore()`, and opens when the reader selects a card, picks from a list, or picks a search result. While it is open, fits keep the drawing, and the selected card, in the part of the diagram it leaves. Closing it does not move the diagram. Wider viewers keep the Inspector as a side column.
+
+## "Open" links
+
+With `linkIris: true`, the triples view's Inspector shows an "Open" link for http(s) IRIs. Style it through `.ontologyviewer-root .ov-iri-link`; it inherits the text colour and is underlined, so it reads as a link in both themes.
+
+## Styling tokens
+
 Viewer CSS is scoped below `.ontologyviewer-root`. Override tokens without targeting internal DOM:
 
 ```css
