@@ -251,4 +251,42 @@ describe("exploration controller", () => {
       expect(reported()).toEqual([`${EX}alice`, undefined]);
     });
   });
+
+  describe("goTo", () => {
+    it("seeds a root with no Back step, keeping the view and the mode, without drawing on its own", () => {
+      const all = setup("all");
+      all.view.current = "schema";
+      expect(all.controller.goTo(`${EX}alice`, "seed")).toBe(true);
+      expect(all.controller.triplesMode()).toBe("all");
+      expect(all.controller.selectedId()).toBe(`${EX}alice`);
+      expect(all.onExplorationChange).not.toHaveBeenCalled();
+      expect(all.onModeChange).not.toHaveBeenCalled();
+      all.view.current = "triples";
+      all.dom.exploration.exploreButton.click();
+      expect(all.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}alice`);
+      expect(all.dom.exploration.backButton.disabled).toBe(true);
+    });
+
+    it("switches to the Explore mode when stepping", () => {
+      const all = setup("all");
+      expect(all.controller.goTo(`${EX}alice`, "step")).toBe(true);
+      expect(all.controller.triplesMode()).toBe("explore");
+    });
+
+    it("steps to a root like a pick on screen, so Back returns", () => {
+      h.controller.pickRoot(`${EX}bob`);
+      expect(h.controller.goTo(`${EX}alice`, "step")).toBe(true);
+      h.controller.refreshChrome();
+      expect(h.dom.exploration.backButton.disabled).toBe(false);
+      h.controller.back();
+      expect(h.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}bob`);
+    });
+
+    it("refuses an IRI the document cannot draw, changing nothing", () => {
+      h.controller.pickRoot(`${EX}bob`);
+      expect(h.controller.goTo("http://nowhere/", "step")).toBe(false);
+      expect(h.controller.goTo("http://www.w3.org/2002/07/owl#Class", "seed")).toBe(false);
+      expect(h.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}bob`);
+    });
+  });
 });

@@ -58,6 +58,14 @@ export interface ExplorationController {
   /** The node whose connections the Inspector lists. */
   selectedId: () => string | undefined;
   pickRoot: (id: string) => void;
+  /**
+   * Roots the exploration at `id` from outside the toolbar, without drawing:
+   * the viewer redraws once afterwards. `seed` (`startIri`) leaves the mode
+   * alone and no Back step; `step` (`explore()`) switches to the Explore mode
+   * and is undone by Back like a pick on screen. False, changing nothing,
+   * when `id` cannot be drawn.
+   */
+  goTo: (id: string, how: "seed" | "step") => boolean;
   /** A toolbar search hit: roots the first of `ids` that can be explored, or opens the start list filtered by `label`. */
   rootFromSearch: (ids: readonly string[], label: string) => void;
   expand: (id: string) => void;
@@ -270,6 +278,21 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
     },
     selectedId: () => selectedId,
     pickRoot,
+    goTo(id: string, how: "seed" | "step"): boolean {
+      if (!index.nodes.has(id)) return false;
+      if (how === "step") triplesMode = "explore";
+      startOpen = false;
+      const root = { rootId: id, expandedIds: [], revealedGroupIds: [] };
+      if (how === "seed") {
+        session = { current: root, history: [] };
+      } else {
+        const outcome = setExplorationRoot(session, { view: "triples", triplesMode }, id, (candidate) => index.nodes.has(candidate));
+        if (outcome.ok) session = outcome.session;
+      }
+      currentView = exploreView(index, session.current);
+      setSelected(id);
+      return true;
+    },
     rootFromSearch(ids: readonly string[], label: string): void {
       const target = ids.find((id) => index.nodes.has(id));
       if (target) {

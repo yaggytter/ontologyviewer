@@ -67,6 +67,8 @@ export function createViewer(
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   let syncingSelection = false;
   let reportedSelection: string | undefined;
+  /** `startIri` is tried once, on the first document that renders. */
+  let startIri = options.startIri;
   const abort = new AbortController();
   const { signal } = abort;
 
@@ -88,7 +90,10 @@ export function createViewer(
       selectOnCanvas(exploration.selectedId());
     },
     onSelectionChange: (id) => {
-      if (effectiveView() === "triples") selectOnCanvas(id);
+      // Off screen (schema view, All mode) the explored node is not a
+      // selection; switching views redraws and reports in renderGraph.
+      if (!exploration.isExploring()) return;
+      selectOnCanvas(id);
       reportSelection(id);
     },
   });
@@ -152,6 +157,16 @@ export function createViewer(
       const dataUrl = cy.png({ full: true, scale: 2, bg: dark ? "#1e1e1e" : "#ffffff" });
       return dataUrlToBlob(dataUrl);
     },
+    explore(iri: string): boolean {
+      ensureAlive();
+      if (status !== "ready" || typeof iri !== "string" || !exploration.goTo(iri, "step")) return false;
+      currentView = "triples";
+      clearInspector();
+      renderGraph();
+      updateViewButtons();
+      updateStats();
+      return true;
+    },
   };
 
   function ensureAlive(): void {
@@ -171,6 +186,12 @@ export function createViewer(
     schema = buildSchemaModel(parsed.quads, labelLanguage);
     graph = buildGraphModel(parsed.quads, labelLanguage);
     exploration.setGraph(graph);
+    if (startIri !== undefined && graph.nodes.length > 0) {
+      // Only roots the exploration: the view and the mode stay as configured,
+      // and a document without it shows the start list as usual.
+      exploration.goTo(startIri, "seed");
+      startIri = undefined;
+    }
     if (schema.isEmpty && graph.nodes.length === 0) {
       status = "empty";
       currentError = undefined;

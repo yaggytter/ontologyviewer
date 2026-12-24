@@ -42,6 +42,17 @@ export interface OntologyViewerOptions {
   baseIri?: string;
   /** @deprecated Use baseIri. */
   baseIRI?: string;
+  /**
+   * IRI of the element the Explore mode starts from, instead of the start
+   * list. It does not change `defaultView` or `triplesMode`: switching to the
+   * Explore mode later starts there. Ignored when the document lacks it.
+   */
+  startIri?: string;
+  /**
+   * Show an "Open" link in the triples view's Inspector for elements whose
+   * IRI is an http(s) URL. Off by default: many IRIs name no web page.
+   */
+  linkIris?: boolean;
   /** Opt-in localStorage namespace. Omit to disable persistence. */
   storageKey?: string;
   /** Inject the bundled stylesheet. Set false when loading style.css under strict CSP. */
@@ -71,6 +82,12 @@ export interface OntologyViewerInstance {
   fit(): void;
   runLayout(name?: LayoutName): void;
   exportPng(): Promise<Blob>;
+  /**
+   * Switches to the triples view's Explore mode and draws `iri` as the
+   * starting element; Back returns to the previous state. Returns false,
+   * changing nothing, when the document has no such element to draw.
+   */
+  explore(iri: string): boolean;
 }
 
 export interface OntologyViewerManager {

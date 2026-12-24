@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>E2E embed</title>
+<style>body { margin: 0; padding: 8px; } main { max-width: 100%; }</style></head>
+<body>
+<main>
+<label>Host page input <input id="host-input"></label>
+<pre id="start" class="ontologyviewer" data-height="480px" data-theme="light" data-locale="en" data-default-view="triples"
+  data-start-iri="https://example.org/blog/shacl-rules" data-link-iris="true">
+@prefix : &lt;https://example.org/kg#&gt; .
+@prefix rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; .
+:Article rdfs:label "Article" .
+:Topic rdfs:label "Topic" .
+&lt;https://example.org/blog/shacl-rules&gt; a :Article ; rdfs:label "Writing SHACL rules" ; :about :shacl , :owl ; :tag "validation" .
+&lt;https://example.org/blog/owl-intro&gt; a :Article ; rdfs:label "OWL in ten minutes" ; :about :owl .
+:shacl a :Topic ; rdfs:label "SHACL" .
+:owl a :Topic ; rdfs:label "OWL" .
+&lt;javascript:alert(1)&gt; rdfs:label "Script IRI" ; :about :shacl .
+&lt;urn:isbn:0451450523&gt; rdfs:label "A book" ; :about :owl .
+</pre>
+<pre id="missing" class="ontologyviewer" data-height="320px" data-theme="light" data-locale="en" data-default-view="triples"
+  data-start-iri="https://example.org/nowhere">
+@prefix : &lt;https://example.org/kg#&gt; .
+:a :knows :b .
+</pre>
+<pre id="schema-first" class="ontologyviewer" data-height="320px" data-theme="light" data-locale="en"
+  data-start-iri="https://example.org/kg#alice">
+@prefix : &lt;https://example.org/kg#&gt; .
+@prefix owl: &lt;http://www.w3.org/2002/07/owl#&gt; .
+:Person a owl:Class .
+:alice a :Person ; :knows :bob .
+</pre>
+</main>
+<script type="module">
+import ontologyviewer from "../../dist/ontologyviewer.esm.mjs";
+window.selections = [];
+const manager = ontologyviewer.initialize({ startOnLoad: true, onSelectionChange: (id) => window.selections.push(id ?? null) });
+await manager.ready;
+window.embed = { instance: (id) => ontologyviewer.getInstance(document.getElementById(id)) };
+document.documentElement.dataset.ready = "true";
+</script>
+</body>
+</html>

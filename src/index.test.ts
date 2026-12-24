@@ -23,6 +23,7 @@ function mockViewer(element: HTMLElement, options: OntologyViewerOptions, cleanu
     fit: vi.fn(),
     runLayout: vi.fn(),
     exportPng: vi.fn(async () => new Blob()),
+    explore: vi.fn(() => false),
   };
 }
 
@@ -270,5 +271,47 @@ describe("triplesMode option resolution", () => {
 
   it("does not pass the deprecated option on", async () => {
     expect((await renderWith({}, { compactTriples: false })).compactTriples).toBeUndefined();
+  });
+});
+
+describe("startIri and linkIris option resolution", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+    factory.mockReset();
+    factory.mockImplementation((element: HTMLElement, _source: string, options: OntologyViewerOptions, cleanup: () => void) => mockViewer(element, options, cleanup));
+  });
+
+  async function renderWith(attributes: Record<string, string>, options?: OntologyViewerOptions) {
+    const { render } = await import("./index");
+    const source = document.createElement("pre");
+    source.className = "ontologyviewer";
+    source.textContent = "@prefix : <https://example.org/> .";
+    for (const [name, value] of Object.entries(attributes)) source.setAttribute(name, value);
+    document.body.appendChild(source);
+    render(source, options);
+    return factory.mock.calls.at(-1)?.[2] as OntologyViewerOptions;
+  }
+
+  it("reads data-start-iri, trimmed, and lets the option win", async () => {
+    expect((await renderWith({ "data-start-iri": "  https://example.org/a  " })).startIri).toBe("https://example.org/a");
+    expect((await renderWith({ "data-start-iri": "https://example.org/a" }, { startIri: "https://example.org/b" })).startIri).toBe("https://example.org/b");
+  });
+
+  it("drops an empty, oversized or non-string startIri", async () => {
+    expect((await renderWith({})).startIri).toBeUndefined();
+    expect((await renderWith({ "data-start-iri": "   " })).startIri).toBeUndefined();
+    expect((await renderWith({}, { startIri: `https://example.org/${"x".repeat(5000)}` })).startIri).toBeUndefined();
+    expect((await renderWith({}, { startIri: 42 as unknown as string })).startIri).toBeUndefined();
+  });
+
+  it("turns linkIris on only when asked", async () => {
+    expect((await renderWith({})).linkIris).toBe(false);
+    expect((await renderWith({ "data-link-iris": "" })).linkIris).toBe(true);
+    expect((await renderWith({ "data-link-iris": "true" })).linkIris).toBe(true);
+    expect((await renderWith({ "data-link-iris": "nonsense" })).linkIris).toBe(false);
+    expect((await renderWith({ "data-link-iris": "true" }, { linkIris: false })).linkIris).toBe(false);
+    expect((await renderWith({}, { linkIris: "yes" as unknown as boolean })).linkIris).toBe(false);
   });
 });
