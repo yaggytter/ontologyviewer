@@ -65,6 +65,7 @@ export function createViewer(
   let focusedId: string | undefined;
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   let syncingSelection = false;
+  let reportedSelection: string | undefined;
   const abort = new AbortController();
   const { signal } = abort;
 
@@ -84,6 +85,10 @@ export function createViewer(
       if (!cy || effectiveView() !== "triples") return;
       drawExplorationNow(false);
       selectOnCanvas(exploration.selectedId());
+    },
+    onSelectionChange: (id) => {
+      if (effectiveView() === "triples") selectOnCanvas(id);
+      reportSelection(id);
     },
   });
   exploration.install(signal);
@@ -201,6 +206,8 @@ export function createViewer(
     focusedId = undefined;
     const view = effectiveView();
     const exploring = exploration.isExploring();
+    // A new canvas starts with nothing selected, except the explored node.
+    reportSelection(exploring ? exploration.selectedId() : undefined);
     const elements = view === "schema" ? schemaElements(schema) : exploring ? [] : allTriplesElements(graph);
     cy = cytoscape({
       container: dom.graph,
@@ -252,8 +259,8 @@ export function createViewer(
 
   /**
    * Keeps the canvas selection on the node the Inspector lists, so Enter
-   * expands it. A sync, not a new selection: it does not call
-   * `onSelectionChange` or rebuild the Inspector again.
+   * expands it. A sync, not a new selection: it does not rebuild the
+   * Inspector, and leaves `onSelectionChange` to `reportSelection`.
    */
   function selectOnCanvas(id: string | undefined): void {
     if (!cy) return;
@@ -268,18 +275,31 @@ export function createViewer(
     }
   }
 
+  /**
+   * Calls `onSelectionChange` once per change, whichever control made it:
+   * the canvas, the start or connections list, search, Back, or a redraw.
+   * "+N" groups are placeholders, never reported.
+   */
+  function reportSelection(id: string | undefined): void {
+    const next = id?.startsWith(GROUP_ID_PREFIX) ? undefined : id;
+    if (next === reportedSelection) return;
+    reportedSelection = next;
+    options.onSelectionChange?.(next);
+  }
+
   function bindGraphEvents(core: cytoscape.Core, view: ViewMode): void {
     core.on("select", "node", (event) => {
       const id = event.target.id() as string;
       if (syncingSelection || id.startsWith(GROUP_ID_PREFIX)) return;
-      if (exploration.isExploring()) exploration.select(id);
-      else updateInspectorForNode(id, view);
-      options.onSelectionChange?.(id);
+      // The exploration reports its own selection changes (onSelectionChange above).
+      if (exploration.isExploring()) return exploration.select(id);
+      updateInspectorForNode(id, view);
+      reportSelection(id);
     });
     core.on("select", "edge", (event) => {
       if (exploration.isExploring()) return;
       updateInspectorForRelation(event.target.id(), view);
-      options.onSelectionChange?.(event.target.id());
+      reportSelection(event.target.id());
     });
     core.on("tap", "node", (event) => {
       if (!exploration.isExploring()) return;
@@ -292,9 +312,9 @@ export function createViewer(
       if (event.target !== core) return;
       core.elements().unselect();
       clearFocus();
-      if (exploration.isExploring()) exploration.select(undefined);
-      else clearInspector();
-      options.onSelectionChange?.(undefined);
+      if (exploration.isExploring()) return exploration.select(undefined);
+      clearInspector();
+      reportSelection(undefined);
     });
     core.on("dbltap", "node", (event) => {
       // In the Explore mode a click already expands; focus would fight it.

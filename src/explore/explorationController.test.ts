@@ -24,6 +24,7 @@ interface Harness {
   view: { current: ViewMode };
   onModeChange: ReturnType<typeof vi.fn>;
   onExplorationChange: ReturnType<typeof vi.fn>;
+  onSelectionChange: ReturnType<typeof vi.fn>;
   abort: AbortController;
 }
 
@@ -36,6 +37,7 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
   const view = { current: "triples" as ViewMode };
   const onModeChange = vi.fn();
   const onExplorationChange = vi.fn();
+  const onSelectionChange = vi.fn();
   const controller = createExplorationController({
     elements: dom.exploration,
     messages,
@@ -45,12 +47,13 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
     resetInspector: () => dom.inspector.replaceChildren(),
     onModeChange,
     onExplorationChange,
+    onSelectionChange,
   });
   const abort = new AbortController();
   controller.install(abort.signal);
   controller.setGraph(buildGraphModel(parseTurtle(TTL, EX).quads));
   controller.refreshChrome();
-  return { dom, controller, view, onModeChange, onExplorationChange, abort };
+  return { dom, controller, view, onModeChange, onExplorationChange, onSelectionChange, abort };
 }
 
 function buttonWithText(container: HTMLElement, text: string): HTMLButtonElement {
@@ -214,5 +217,38 @@ describe("exploration controller", () => {
     expect(all.controller.isExploring()).toBe(false);
     expect(all.dom.exploration.allButton.getAttribute("aria-pressed")).toBe("true");
     expect(all.dom.exploration.startOverlay.hidden).toBe(true);
+  });
+
+  describe("selection reporting", () => {
+    const reported = () => h.onSelectionChange.mock.calls.map(([id]) => id);
+
+    it("reports a root picked from the start list", () => {
+      buttonWithText(h.dom.exploration.startOverlay, "Alice").click();
+      expect(reported()).toEqual([`${EX}alice`]);
+    });
+
+    it("reports a neighbor expanded or rooted from the connections list", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.onSelectionChange.mockClear();
+      buttonWithText(h.dom.inspector, "Expand (+1)").click();
+      buttonWithText(h.dom.inspector, "dave").click();
+      expect(reported()).toEqual([`${EX}bob`, `${EX}dave`]);
+    });
+
+    it("reports a deselection when Back removes the selected node", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.controller.expand(`${EX}bob`);
+      h.controller.select(`${EX}dave`);
+      h.onSelectionChange.mockClear();
+      h.dom.exploration.backButton.click();
+      expect(reported()).toEqual([undefined]);
+    });
+
+    it("reports a deselection when the mode changes, and nothing for a repeated select", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.controller.select(`${EX}alice`);
+      h.dom.exploration.allButton.click();
+      expect(reported()).toEqual([`${EX}alice`, undefined]);
+    });
   });
 });

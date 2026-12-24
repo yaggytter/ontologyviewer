@@ -39,6 +39,8 @@ export interface ExplorationControllerDeps {
   onModeChange: () => void;
   /** The exploration moved (root, expansion, back): patch the drawing. */
   onExplorationChange: () => void;
+  /** The node whose connections the Inspector lists changed, by any control. */
+  onSelectionChange?: (id: string | undefined) => void;
 }
 
 export interface ExplorationController {
@@ -86,19 +88,34 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   let startOpen = false;
 
   const context = () => ({ view: deps.getRenderedView(), triplesMode });
+
+  /** Every change of the selected node goes through here, so it is reported once. */
+  const setSelected = (id: string | undefined): void => {
+    if (id === selectedId) return;
+    selectedId = id;
+    deps.onSelectionChange?.(id);
+  };
+  /** `id` if the drawing shows it, else nothing: a selection must be on screen. */
+  const drawnOrNothing = (id: string | undefined): string | undefined =>
+    id && currentView.nodes.some((n) => n.id === id) ? id : undefined;
   const isExploring = (): boolean => deps.getRenderedView() === "triples" && triplesMode === "explore";
 
   const reindex = (): void => {
     index = buildExplorationIndex(graph, { showSchemaStatements });
     currentView = exploreView(index, session.current);
-    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+    setSelected(drawnOrNothing(selectedId));
   };
 
-  const apply = (outcome: ExplorationOutcome): void => {
+  /**
+   * Moves to the outcome's state. `nextSelected` is the node the step selects
+   * (a new root); the selection changes once, straight to it, so a host is
+   * not told "nothing" in between.
+   */
+  const apply = (outcome: ExplorationOutcome, nextSelected = selectedId): void => {
     if (!outcome.ok || outcome.session === session) return;
     session = outcome.session;
     currentView = exploreView(index, session.current);
-    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+    setSelected(drawnOrNothing(nextSelected));
     deps.onExplorationChange();
     refreshChrome();
   };
@@ -115,13 +132,13 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   const pickRoot = (id: string): void => {
     const outcome = setExplorationRoot(session, context(), id, (candidate) => index.nodes.has(candidate));
     if (!outcome.ok) return;
-    selectedId = id;
     startOpen = false;
     if (outcome.session === session) {
       // Same root, nothing to undo: still bring the canvas selection along.
+      setSelected(id);
       deps.onExplorationChange();
     } else {
-      apply(outcome);
+      apply(outcome, id);
     }
     refreshChrome();
   };
@@ -143,7 +160,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
 
   /** Expanding from the connections list also selects the node, so its list follows. */
   const expandFromList = (id: string): void => {
-    if (!id.startsWith(GROUP_ID_PREFIX)) selectedId = id;
+    if (!id.startsWith(GROUP_ID_PREFIX)) setSelected(id);
     expand(id);
     renderSide();
     focusList();
@@ -214,7 +231,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   const setMode = (mode: TriplesMode): void => {
     if (mode === triplesMode) return;
     triplesMode = mode;
-    selectedId = undefined;
+    setSelected(undefined);
     startOpen = false;
     deps.onModeChange();
     refreshChrome();
@@ -248,7 +265,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
     isExplorable: (id) => index.nodes.has(id),
     view: () => currentView,
     select(id: string | undefined): void {
-      selectedId = id;
+      setSelected(id);
       if (isExploring()) renderSide();
     },
     selectedId: () => selectedId,

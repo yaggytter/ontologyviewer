@@ -258,3 +258,35 @@ test("Enter on the legend toggles it instead of expanding a node", async ({ page
   await expect(root.locator(".ov-legend")).toHaveAttribute("open", "");
   expect((await readGraph(root)).ids).not.toContain(`${P}dave`);
 });
+
+test("every way of selecting a node in the Explore mode reports it once", async ({ page }) => {
+  const root = viewer(page);
+  const seen = () => page.evaluate(() => (window as unknown as { selections: Array<string | null> }).selections);
+  const click = async (id: string) => {
+    const spot = await root.locator(".ov-graph").evaluate((element, nodeId) => {
+      const cy = Reflect.get(element, "_cyreg").cy;
+      cy.center(cy.getElementById(nodeId));
+      const { x, y } = cy.getElementById(nodeId).renderedPosition();
+      const box = element.getBoundingClientRect();
+      return { x: box.x + x, y: box.y + y };
+    }, id);
+    await page.mouse.click(spot.x, spot.y);
+  };
+  await startFrom(root, "Alice");
+  expect(await seen()).toEqual([`${P}alice`]);
+  await click(`${P}bob`); // has a hidden neighbor: the click also expands
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`]);
+  await click(`${P}carol`); // nothing hidden
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`]);
+
+  // The connections list, the start list, Back, and an empty spot on the canvas.
+  await root.locator(".ov-inspector .ov-exploration-item", { hasText: "Alice" }).first().click();
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`]);
+  await root.locator(".ov-btn-start").click();
+  await startFrom(root, "Hub");
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`, `${P}hub`]);
+  await root.locator(".ov-btn-back").click();
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`, `${P}hub`, null]);
+  await root.locator(".ov-graph").click({ position: { x: 8, y: 8 } });
+  expect(await seen()).toHaveLength(6);
+});
