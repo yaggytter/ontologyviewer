@@ -57,8 +57,8 @@ On GitHub, create the `npm-publish` environment (**Settings → Environments**) 
 3. Commit and merge the release change.
 4. Create and push an exact version tag:
    ```bash
-   git tag v0.3.0
-   git push origin v0.3.0
+   git tag v0.4.0
+   git push origin v0.4.0
    ```
 5. `release.yml` then:
    - checks that the tag is `v${package.version}`, runs `npm audit` (dev tools included), `npm run verify` and the three-browser E2E suite;
@@ -71,15 +71,15 @@ The workflow intentionally contains no `NODE_AUTH_TOKEN` or npm secret.
 ## Verify npm and jsDelivr
 
 ```bash
-npm view ontologyviewer@0.3.0 version dist.integrity repository
-npm pack ontologyviewer@0.3.0 --dry-run
+npm view ontologyviewer@0.4.0 version dist.integrity repository
+npm pack ontologyviewer@0.4.0 --dry-run
 ```
 
 Then test:
 
 ```text
-https://cdn.jsdelivr.net/npm/ontologyviewer@0.3.0/dist/ontologyviewer.esm.min.mjs
-https://cdn.jsdelivr.net/npm/ontologyviewer@0.3.0/dist/ontologyviewer.css
+https://cdn.jsdelivr.net/npm/ontologyviewer@0.4.0/dist/ontologyviewer.esm.min.mjs
+https://cdn.jsdelivr.net/npm/ontologyviewer@0.4.0/dist/ontologyviewer.css
 ```
 
 Use an exact version in release validation. CDN propagation can take a short time.

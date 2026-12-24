@@ -136,6 +136,8 @@ function resolveOptions(element: HTMLElement, options: OntologyViewerOptions): O
       ?? "explore",
     baseIri: safeBaseIri(optionBaseIri ?? data.baseIri, element.ownerDocument.baseURI),
     storageKey: safeStorageKey(options.storageKey ?? data.storageKey),
+    startIri: safeStartIri(options.startIri ?? data.startIri),
+    linkIris: validBoolean(options.linkIris) ?? parseBoolean(data.linkIris) ?? false,
     injectStyles: options.injectStyles,
     onReady: options.onReady,
     onError: options.onError,
@@ -167,6 +169,19 @@ function safeStorageKey(value: string | undefined): string | undefined {
   if (!value) return undefined;
   const normalized = value.trim();
   return normalized.length > 0 && normalized.length <= 200 ? normalized : undefined;
+}
+
+/** Longest `startIri` accepted; real IRIs are far shorter. */
+const MAX_START_IRI_LENGTH = 2048;
+
+function safeStartIri(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= MAX_START_IRI_LENGTH ? normalized : undefined;
+}
+
+function validBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
 }
 
 function safeBaseIri(value: string | undefined, fallback: string): string {

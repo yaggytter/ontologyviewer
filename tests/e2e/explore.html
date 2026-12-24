@@ -23,7 +23,8 @@
 </pre>
 <script type="module">
 import ontologyviewer from "../../dist/ontologyviewer.esm.mjs";
-const manager = ontologyviewer.initialize({ startOnLoad: true });
+window.selections = [];
+const manager = ontologyviewer.initialize({ startOnLoad: true, onSelectionChange: (id) => window.selections.push(id ?? null) });
 await manager.ready;
 window.explore = {
   instance: () => ontologyviewer.getInstance(document.querySelector("#explore")),

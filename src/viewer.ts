@@ -9,11 +9,15 @@ import { buildSchemaModel, type SchemaModel } from "./rdf/schemaModel";
 import { labelLanguageFor } from "./rdf/labelLanguage";
 import { isDarkTheme } from "./theme";
 import { getMessages } from "./locale";
-import { searchSchema, type SearchResult } from "./search";
-import { DEFAULT_ZOOM, readableFitZoom, zoomStep } from "./viewport";
+import { resultIds, searchSchema, searchTriples, type SearchResult } from "./search";
+import { DEFAULT_ZOOM, zoomStep } from "./viewport";
+import { createCanvasFit, FOCUS_PADDING } from "./ui/canvasFit";
 import { layoutStorageKey, loadLayout, saveLayout, type LayoutNamespace } from "./persistence";
 import { allTriplesElements, layoutOptions, schemaElements, schemaStyles, triplesStyles } from "./graphStyles";
 import { button, createDom, element, showZoom } from "./ui/dom";
+import { createSearchBox } from "./ui/searchBox";
+import { createInspectorSheet } from "./ui/inspectorSheet";
+import { iriLink } from "./ui/iriLink";
 import { renderEntityInspector, renderRelationInspector, renderTripleEdgeInspector, renderTripleNodeInspector } from "./ui/inspector";
 import { createExplorationController } from "./explore/explorationController";
 import { drawExploration } from "./explore/explorationDrawing";
@@ -30,8 +34,6 @@ function registerPlugins(): void {
 type Position = { x: number; y: number };
 
 const PERSIST_DELAY_MS = 100;
-const FIT_PADDING = 42;
-const FOCUS_PADDING = 70;
 
 export function createViewer(
   sourceElement: HTMLElement,
@@ -54,6 +56,11 @@ export function createViewer(
 
   let currentLayout: LayoutName = options.layout ?? "fcose";
   const dom = createDom(doc, root, messages, currentLayout);
+  const sheet = createInspectorSheet(root, dom.inspector, dom.graph);
+  const fit = createCanvasFit(sheet.cover);
+  const { fitTo } = fit;
+  const fitReadable = (recalculate = true): void => fit.fitReadable(cy, recalculate);
+  const revealAboveSheet = (id: string): void => fit.reveal(cy, id);
   let status: ViewerStatus = "loading";
   let currentError: OntologyViewerError | undefined;
   let schema: SchemaModel = { entities: [], relations: [], isEmpty: true };
@@ -65,6 +72,9 @@ export function createViewer(
   let focusedId: string | undefined;
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   let syncingSelection = false;
+  let reportedSelection: string | undefined;
+  /** `startIri` is tried once, on the first document that renders. */
+  let startIri = options.startIri;
   const abort = new AbortController();
   const { signal } = abort;
 
@@ -85,8 +95,32 @@ export function createViewer(
       drawExplorationNow(false);
       selectOnCanvas(exploration.selectedId());
     },
+    onReaderPick: () => sheet.open(),
+    linkFor: options.linkIris ? (node) => iriLink(doc, node, messages) : undefined,
+    onSelectionChange: (id) => {
+      // Off screen (schema view, All mode) the explored node is not a
+      // selection; switching views redraws and reports in renderGraph.
+      if (!exploration.isExploring()) return;
+      selectOnCanvas(id);
+      reportSelection(id);
+    },
   });
   exploration.install(signal);
+
+  const searchBox = createSearchBox({
+    doc,
+    input: dom.search,
+    results: dom.searchResults,
+    messages,
+    find: (query) => {
+      if (effectiveView() === "schema") return searchSchema(schema, query);
+      const canRoot = (ids: readonly string[]): boolean => ids.some(exploration.canRoot);
+      return exploration.isExploring() ? searchTriples(schema, graph, query, undefined, canRoot) : searchTriples(schema, graph, query);
+    },
+    onSelect: selectSearchResult,
+    onClear: clearFocus,
+  });
+  searchBox.install(signal);
 
   applyTheme(root, dark);
 
@@ -135,6 +169,28 @@ export function createViewer(
       const dataUrl = cy.png({ full: true, scale: 2, bg: dark ? "#1e1e1e" : "#ffffff" });
       return dataUrlToBlob(dataUrl);
     },
+    explore(iri: string): boolean {
+      ensureAlive();
+      if (status !== "ready" || typeof iri !== "string") return false;
+      // Already exploring: patch the drawing like a pick on screen, so the cards
+      // the new root keeps stay put. Otherwise switch views and draw afresh.
+      const patch = exploration.isExploring() && cy !== undefined;
+      if (!exploration.goTo(iri, "step")) return false;
+      // The host asked, not the reader: keep the narrow sheet off the drawing.
+      sheet.collapse();
+      if (patch) {
+        drawExplorationNow(false);
+        selectOnCanvas(exploration.selectedId());
+        exploration.refreshChrome();
+      } else {
+        currentView = "triples";
+        clearInspector();
+        renderGraph();
+        updateViewButtons();
+      }
+      updateStats();
+      return true;
+    },
   };
 
   function ensureAlive(): void {
@@ -154,12 +210,19 @@ export function createViewer(
     schema = buildSchemaModel(parsed.quads, labelLanguage);
     graph = buildGraphModel(parsed.quads, labelLanguage);
     exploration.setGraph(graph);
+    if (startIri !== undefined && graph.nodes.length > 0) {
+      // Only roots the exploration: the view and the mode stay as configured,
+      // and a document without it shows the start list as usual.
+      exploration.goTo(startIri, "seed");
+      startIri = undefined;
+    }
     if (schema.isEmpty && graph.nodes.length === 0) {
       status = "empty";
       currentError = undefined;
       destroyCy();
       setUiAvailable(false);
       dom.exploration.startOverlay.hidden = true;
+      reportSelection(undefined);
       showMessage(messages.emptyOntology, "status");
       updateStats();
       return;
@@ -186,6 +249,7 @@ export function createViewer(
     destroyCy();
     setUiAvailable(false);
     dom.exploration.startOverlay.hidden = true;
+    reportSelection(undefined);
     const text = messages.parseError
       .replace("{line}", String(error.line ?? "?"))
       .replace("{col}", String(error.column ?? "?"))
@@ -201,6 +265,9 @@ export function createViewer(
     focusedId = undefined;
     const view = effectiveView();
     const exploring = exploration.isExploring();
+    // A new canvas starts with nothing selected, except the explored node.
+    if (!exploring) clearInspector();
+    reportSelection(exploring ? exploration.selectedId() : undefined);
     const elements = view === "schema" ? schemaElements(schema) : exploring ? [] : allTriplesElements(graph);
     cy = cytoscape({
       container: dom.graph,
@@ -252,8 +319,8 @@ export function createViewer(
 
   /**
    * Keeps the canvas selection on the node the Inspector lists, so Enter
-   * expands it. A sync, not a new selection: it does not call
-   * `onSelectionChange` or rebuild the Inspector again.
+   * expands it. A sync, not a new selection: it does not rebuild the
+   * Inspector, and leaves `onSelectionChange` to `reportSelection`.
    */
   function selectOnCanvas(id: string | undefined): void {
     if (!cy) return;
@@ -268,33 +335,81 @@ export function createViewer(
     }
   }
 
+  /**
+   * Calls `onSelectionChange` once per change, whichever control made it:
+   * the canvas, the start or connections list, search, Back, or a redraw.
+   * "+N" groups are placeholders, never reported.
+   */
+  function reportSelection(id: string | undefined): void {
+    const next = id?.startsWith(GROUP_ID_PREFIX) ? undefined : id;
+    if (next === reportedSelection) return;
+    reportedSelection = next;
+    const listener = options.onSelectionChange;
+    if (!listener) return;
+    // Heard once the change is complete (and after render() has returned), so
+    // a host that uses the instance, or throws, cannot interrupt a drawing.
+    queueMicrotask(() => {
+      if (destroyed) return;
+      try {
+        listener(next);
+      } catch (error) {
+        globalThis.reportError?.(error);
+      }
+    });
+  }
+
   function bindGraphEvents(core: cytoscape.Core, view: ViewMode): void {
     core.on("select", "node", (event) => {
       const id = event.target.id() as string;
       if (syncingSelection || id.startsWith(GROUP_ID_PREFIX)) return;
-      if (exploration.isExploring()) exploration.select(id);
-      else updateInspectorForNode(id, view);
-      options.onSelectionChange?.(id);
+      sheet.open();
+      // The exploration reports its own selection changes (onSelectionChange above).
+      if (exploration.isExploring()) return exploration.select(id);
+      updateInspectorForNode(id, view);
+      reportSelection(id);
+      revealAboveSheet(id);
     });
     core.on("select", "edge", (event) => {
       if (exploration.isExploring()) return;
+      sheet.open();
       updateInspectorForRelation(event.target.id(), view);
-      options.onSelectionChange?.(event.target.id());
+      reportSelection(event.target.id());
+    });
+    core.on("tap", "node, edge", (event) => {
+      // Cytoscape fires no select for an element already selected, so show it here.
+      // A modifier click is about to change the selection: leave it to select/unselect.
+      const pointer = event.originalEvent as MouseEvent | undefined;
+      if (exploration.isExploring() || !event.target.selected() || pointer?.shiftKey || pointer?.ctrlKey || pointer?.metaKey) return;
+      const id = event.target.id() as string;
+      if (id.startsWith(GROUP_ID_PREFIX)) return;
+      sheet.open();
+      if (event.target.isNode()) {
+        updateInspectorForNode(id, view);
+        revealAboveSheet(id);
+      } else {
+        updateInspectorForRelation(id, view);
+      }
+      reportSelection(id);
     });
     core.on("tap", "node", (event) => {
       if (!exploration.isExploring()) return;
       const id = event.target.id() as string;
       dom.graph.focus({ preventScroll: true });
-      if (!id.startsWith(GROUP_ID_PREFIX)) exploration.select(id);
+      // Open before expanding, so the fit after the redraw leaves room for the sheet.
+      if (!id.startsWith(GROUP_ID_PREFIX)) {
+        sheet.open();
+        exploration.select(id);
+      }
       exploration.expand(id);
+      revealAboveSheet(id);
     });
     core.on("tap", (event) => {
       if (event.target !== core) return;
       core.elements().unselect();
       clearFocus();
-      if (exploration.isExploring()) exploration.select(undefined);
-      else clearInspector();
-      options.onSelectionChange?.(undefined);
+      if (exploration.isExploring()) return exploration.select(undefined);
+      clearInspector();
+      reportSelection(undefined);
     });
     core.on("dbltap", "node", (event) => {
       // In the Explore mode a click already expands; focus would fight it.
@@ -325,26 +440,6 @@ export function createViewer(
       schedulePersist();
     });
     cy.layout(layoutOptions(currentLayout, exploration.isExploring())).run();
-  }
-
-  function fitReadable(recalculate = true): void {
-    if (!cy || cy.elements().empty()) return;
-    if (recalculate) cy.fit(cy.elements(), FIT_PADDING);
-    bumpToReadableZoom(cy, cy.elements());
-  }
-
-  function fitTo(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number): void {
-    if (elements.empty()) return;
-    core.fit(elements, padding);
-    bumpToReadableZoom(core, elements);
-  }
-
-  function bumpToReadableZoom(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue): void {
-    const next = readableFitZoom(core.zoom(), core.nodes().length);
-    if (next > core.zoom()) {
-      core.zoom(next);
-      core.center(elements);
-    }
   }
 
   function savedPositions(namespace: LayoutNamespace): Readonly<Record<string, Position>> {
@@ -405,7 +500,7 @@ export function createViewer(
     const node = cy.getElementById(id);
     cy.elements().removeClass("dimmed");
     cy.elements().not(node.closedNeighborhood()).addClass("dimmed");
-    cy.fit(node.closedNeighborhood(), FOCUS_PADDING);
+    fitTo(cy, node.closedNeighborhood(), FOCUS_PADDING, false);
   }
 
   function clearFocus(): void {
@@ -449,6 +544,7 @@ export function createViewer(
     dom.triplesButton.classList.toggle("active", currentView === "triples");
     dom.schemaButton.setAttribute("aria-pressed", String(currentView === "schema"));
     dom.triplesButton.setAttribute("aria-pressed", String(currentView === "triples"));
+    searchBox.setView(effectiveView());
     exploration.refreshChrome();
   }
 
@@ -468,8 +564,8 @@ export function createViewer(
     dom.exportButton.disabled = !cy || cy.elements().empty();
   }
 
+  /** Empties the Inspector, keeping its close button. Opening it is for the reader's own actions. */
   function resetInspector(): void {
-    dom.inspector.hidden = false;
     dom.inspector.replaceChildren();
     dom.inspector.appendChild(button(doc, messages.close, "ov-inspector-close", "×"));
   }
@@ -491,7 +587,7 @@ export function createViewer(
     }
     const node = graph.nodes.find((candidate) => candidate.id === id);
     if (!node) return clearInspector();
-    renderTripleNodeInspector(doc, dom.inspector, node, messages);
+    renderTripleNodeInspector(doc, dom.inspector, node, messages, options.linkIris ? iriLink(doc, node, messages) : undefined);
   }
 
   function updateInspectorForRelation(id: string, view: ViewMode): void {
@@ -507,49 +603,34 @@ export function createViewer(
     renderTripleEdgeInspector(doc, dom.inspector, edge);
   }
 
-  function performSearch(): void {
-    dom.searchResults.replaceChildren();
-    const query = dom.search.value.trim();
-    if (!query) {
-      dom.searchResults.hidden = true;
-      clearFocus();
-      return;
-    }
-    const results = searchSchema(schema, query);
-    dom.searchResults.hidden = false;
-    if (results.length === 0) {
-      const empty = element(doc, "p", "ov-search-empty");
-      empty.textContent = messages.noResults;
-      dom.searchResults.appendChild(empty);
-      return;
-    }
-    for (const result of results) dom.searchResults.appendChild(searchResultButton(doc, result, selectSearchResult));
-  }
-
-  function closeSearch(): void {
-    dom.search.value = "";
-    dom.searchResults.hidden = true;
-  }
-
+  /**
+   * Explore: roots the result (or its property, or its class). Otherwise
+   * selects it on the canvas, fits its neighborhood, and dims the rest.
+   */
   function selectSearchResult(result: SearchResult): void {
     if (!cy) return;
+    const candidates = resultIds(result);
     if (exploration.isExploring()) {
-      closeSearch();
-      exploration.rootFromSearch([result.id, result.ownerId].filter((id): id is string => Boolean(id)), result.label);
+      // Only a hit that becomes the root opens the sheet; otherwise the start list shows.
+      if (candidates.some(exploration.canRoot)) sheet.open();
+      exploration.rootFromSearch(candidates, result.label);
       return;
     }
-    const id = result.ownerId ?? result.id;
-    const target = cy.getElementById(id);
-    if (target.empty()) return;
+    // The schema view draws a property on its class; the triples view draws it.
+    const ordered = effectiveView() === "schema" && result.ownerId ? [result.ownerId] : candidates;
+    const core = cy;
+    const target = ordered.map((id) => core.getElementById(id)).find((found) => found.nonempty());
+    if (!target) return;
+    sheet.open();
     cy.elements().unselect();
     target.select();
     cy.elements().removeClass("dimmed");
-    const neighborhood = result.kind === "relation"
-      ? target.connectedNodes().union(target)
-      : target.closedNeighborhood();
+    // A schema relation is an edge; in the triples view it is its property's node.
+    const neighborhood = target.isEdge()
+      ? (target as cytoscape.EdgeSingular).connectedNodes().union(target)
+      : (target as cytoscape.NodeSingular).closedNeighborhood();
     cy.elements().not(neighborhood).addClass("dimmed");
-    cy.fit(neighborhood, FOCUS_PADDING);
-    closeSearch();
+    fitTo(cy, neighborhood, FOCUS_PADDING, false);
   }
 
   /**
@@ -622,12 +703,6 @@ export function createViewer(
 
   dom.schemaButton.addEventListener("click", () => switchView("schema"), { signal });
   dom.triplesButton.addEventListener("click", () => switchView("triples"), { signal });
-  dom.search.addEventListener("input", performSearch, { signal });
-  dom.search.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    closeSearch();
-    clearFocus();
-  }, { signal });
   root.addEventListener("keydown", onKeyDown, { signal });
   root.querySelector<HTMLButtonElement>(".ov-btn-zoom-in")?.addEventListener("click", () => cy?.zoom(zoomStep(cy.zoom(), "in")), { signal });
   root.querySelector<HTMLButtonElement>(".ov-btn-zoom-out")?.addEventListener("click", () => cy?.zoom(zoomStep(cy.zoom(), "out")), { signal });
@@ -640,7 +715,8 @@ export function createViewer(
   dom.exportButton.addEventListener("click", downloadPng, { signal });
   root.addEventListener("click", (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest(".ov-inspector-close")) dom.inspector.hidden = true;
+    // Closing only hides the sheet: the diagram stays where it is.
+    if (target instanceof Element && target.closest(".ov-inspector-close")) sheet.collapse();
   }, { signal });
   dom.layout.addEventListener("change", () => {
     currentLayout = dom.layout.value === "dagre" ? "dagre" : "fcose";
@@ -677,18 +753,6 @@ function isTypingTarget(target: EventTarget | null): boolean {
   const node = target as { tagName?: unknown; isContentEditable?: unknown } | null;
   if (!node || typeof node.tagName !== "string") return false;
   return node.isContentEditable === true || ["INPUT", "TEXTAREA", "SELECT"].includes(node.tagName.toUpperCase());
-}
-
-function searchResultButton(doc: Document, result: SearchResult, select: (result: SearchResult) => void): HTMLButtonElement {
-  const item = button(doc, `${result.label}, ${result.meta}`, "ov-search-item");
-  item.setAttribute("role", "option");
-  const label = element(doc, "span", "ov-search-label");
-  label.textContent = result.label;
-  const meta = element(doc, "span", "ov-search-meta");
-  meta.textContent = result.meta;
-  item.replaceChildren(label, meta);
-  item.addEventListener("click", () => select(result), { once: true });
-  return item;
 }
 
 function applyTheme(root: HTMLElement, dark: boolean): void {

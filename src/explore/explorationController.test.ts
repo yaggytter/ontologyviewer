@@ -6,6 +6,7 @@ import { createDom, type ViewerDom } from "../ui/dom";
 import type { ViewMode } from "../types";
 import { createExplorationController, type ExplorationController } from "./explorationController";
 import { GROUP_THRESHOLD } from "./exploreTriples";
+import { iriLink } from "../ui/iriLink";
 
 const EX = "http://ex.org/";
 const messages = getMessages("en");
@@ -24,10 +25,12 @@ interface Harness {
   view: { current: ViewMode };
   onModeChange: ReturnType<typeof vi.fn>;
   onExplorationChange: ReturnType<typeof vi.fn>;
+  onSelectionChange: ReturnType<typeof vi.fn>;
+  onReaderPick: ReturnType<typeof vi.fn>;
   abort: AbortController;
 }
 
-function setup(initialMode: "explore" | "all" = "explore"): Harness {
+function setup(initialMode: "explore" | "all" = "explore", linkFor?: (node: { id: string; label: string }) => HTMLElement | undefined): Harness {
   document.body.replaceChildren();
   const root = document.createElement("section");
   root.className = "ontologyviewer-root";
@@ -36,6 +39,8 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
   const view = { current: "triples" as ViewMode };
   const onModeChange = vi.fn();
   const onExplorationChange = vi.fn();
+  const onSelectionChange = vi.fn();
+  const onReaderPick = vi.fn();
   const controller = createExplorationController({
     elements: dom.exploration,
     messages,
@@ -45,12 +50,15 @@ function setup(initialMode: "explore" | "all" = "explore"): Harness {
     resetInspector: () => dom.inspector.replaceChildren(),
     onModeChange,
     onExplorationChange,
+    onSelectionChange,
+    onReaderPick,
+    linkFor,
   });
   const abort = new AbortController();
   controller.install(abort.signal);
   controller.setGraph(buildGraphModel(parseTurtle(TTL, EX).quads));
   controller.refreshChrome();
-  return { dom, controller, view, onModeChange, onExplorationChange, abort };
+  return { dom, controller, view, onModeChange, onExplorationChange, onSelectionChange, onReaderPick, abort };
 }
 
 function buttonWithText(container: HTMLElement, text: string): HTMLButtonElement {
@@ -214,5 +222,106 @@ describe("exploration controller", () => {
     expect(all.controller.isExploring()).toBe(false);
     expect(all.dom.exploration.allButton.getAttribute("aria-pressed")).toBe("true");
     expect(all.dom.exploration.startOverlay.hidden).toBe(true);
+  });
+
+  describe("selection reporting", () => {
+    const reported = () => h.onSelectionChange.mock.calls.map(([id]) => id);
+
+    it("reports a root picked from the start list", () => {
+      buttonWithText(h.dom.exploration.startOverlay, "Alice").click();
+      expect(reported()).toEqual([`${EX}alice`]);
+    });
+
+    it("reports a neighbor expanded or rooted from the connections list", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.onSelectionChange.mockClear();
+      buttonWithText(h.dom.inspector, "Expand (+1)").click();
+      buttonWithText(h.dom.inspector, "dave").click();
+      expect(reported()).toEqual([`${EX}bob`, `${EX}dave`]);
+    });
+
+    it("reports a deselection when Back removes the selected node", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.controller.expand(`${EX}bob`);
+      h.controller.select(`${EX}dave`);
+      h.onSelectionChange.mockClear();
+      h.dom.exploration.backButton.click();
+      expect(reported()).toEqual([undefined]);
+    });
+
+    it("reports a deselection when the mode changes, and nothing for a repeated select", () => {
+      h.controller.pickRoot(`${EX}alice`);
+      h.controller.select(`${EX}alice`);
+      h.dom.exploration.allButton.click();
+      expect(reported()).toEqual([`${EX}alice`, undefined]);
+    });
+  });
+
+  describe("goTo", () => {
+    it("seeds a root with no Back step, keeping the view and the mode, without drawing on its own", () => {
+      const all = setup("all");
+      all.view.current = "schema";
+      expect(all.controller.goTo(`${EX}alice`, "seed")).toBe(true);
+      expect(all.controller.triplesMode()).toBe("all");
+      expect(all.controller.selectedId()).toBe(`${EX}alice`);
+      expect(all.onExplorationChange).not.toHaveBeenCalled();
+      expect(all.onModeChange).not.toHaveBeenCalled();
+      all.view.current = "triples";
+      all.dom.exploration.exploreButton.click();
+      expect(all.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}alice`);
+      expect(all.dom.exploration.backButton.disabled).toBe(true);
+    });
+
+    it("switches to the Explore mode when stepping", () => {
+      const all = setup("all");
+      expect(all.controller.goTo(`${EX}alice`, "step")).toBe(true);
+      expect(all.controller.triplesMode()).toBe("explore");
+    });
+
+    it("steps to a root like a pick on screen, so Back returns", () => {
+      h.controller.pickRoot(`${EX}bob`);
+      expect(h.controller.goTo(`${EX}alice`, "step")).toBe(true);
+      h.controller.refreshChrome();
+      expect(h.dom.exploration.backButton.disabled).toBe(false);
+      h.controller.back();
+      expect(h.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}bob`);
+    });
+
+    it("refuses an IRI the document cannot draw, changing nothing", () => {
+      h.controller.pickRoot(`${EX}bob`);
+      expect(h.controller.goTo("http://nowhere/", "step")).toBe(false);
+      expect(h.controller.goTo("http://www.w3.org/2002/07/owl#Class", "seed")).toBe(false);
+      expect(h.controller.view().nodes.find((n) => n.isRoot)?.id).toBe(`${EX}bob`);
+    });
+  });
+
+  it("tells the viewer when the reader picks from a list, before the drawing moves, and not otherwise", () => {
+    const order: string[] = [];
+    h.onReaderPick.mockImplementation(() => order.push("pick"));
+    h.onExplorationChange.mockImplementation(() => order.push("draw"));
+    buttonWithText(h.dom.exploration.startOverlay, "Alice").click();
+    expect(order).toEqual(["pick", "draw"]);
+    h.controller.refreshChrome();
+    h.controller.pickRoot(`${EX}bob`);
+    h.controller.goTo(`${EX}alice`, "step");
+    h.controller.refreshChrome(); // what the viewer does after goTo
+    expect(h.onReaderPick).toHaveBeenCalledTimes(1);
+    buttonWithText(h.dom.inspector, "Expand (+1)").click();
+    expect(h.onReaderPick).toHaveBeenCalledTimes(2);
+  });
+
+  describe("linkIris", () => {
+    it("shows the Open link under the selected element's name only when asked", () => {
+      const linked = setup("explore", (node) => iriLink(document, { ...node, kind: "individual" }, messages));
+      linked.controller.pickRoot(`${EX}alice`);
+      const link = linked.dom.inspector.querySelector<HTMLAnchorElement>(".ov-iri-link")!;
+      expect(link.href).toBe(`${EX}alice`);
+      expect(link.getAttribute("aria-label")).toBe("Open Alice in a new tab");
+      expect(link.closest(".ov-iri-link-row")?.previousElementSibling?.textContent).toBe("Alice");
+
+      const plain = setup();
+      plain.controller.pickRoot(`${EX}alice`);
+      expect(plain.dom.inspector.querySelector(".ov-iri-link")).toBeNull();
+    });
   });
 });

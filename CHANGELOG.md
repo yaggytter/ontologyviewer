@@ -4,6 +4,29 @@ All notable changes to `ontologyviewer` are recorded here. The format follows Ke
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-24
+
+This release is for embedding the viewer in articles: start the exploration from a given element, move it from the page with `explore()`, link elements to their web pages, and find individual elements with the search. It also fixes the Explore mode's layout, selection reports and narrow-width Inspector.
+
+### Added
+
+- **`startIri` / `data-start-iri`.** The Explore mode starts from the given element instead of the start list. It only sets the starting point: `defaultView` and `triplesMode` stay as configured, and switching to the Explore mode later starts there. A document without that element shows the start list, with no error. The start leaves no empty Back step and does not take focus.
+- **`instance.explore(iri): boolean`.** Switches to the triples view's Explore mode and draws `iri` as the starting element; within the Explore mode, Back returns to the previous starting element. When the Explore mode is already on screen, the cards the new root shares with the drawing stay put. An IRI the document cannot draw returns `false` and changes nothing; a destroyed instance throws, like the other methods.
+- **`linkIris` / `data-link-iris`** (off by default). The triples view's Inspector, in both modes, shows an "Open" link under the selected element's name when its IRI is an `http:` or `https:` URL. Other schemes (including `javascript:` and `data:`), literals, blank nodes and the Schema view get none. The link opens a new tab with `rel="noopener noreferrer"` and is named for the element ("Open Vehicle in a new tab").
+- **The triples view's search finds individual elements** by name, IRI or local name, with their types as the hint. Picking one makes it the starting element in the Explore mode, or selects it and dims the rest in the All mode. Literals and blank nodes are left out, and the Schema view's search is unchanged. The search field's hint says what it finds in each view.
+- In the Explore mode, the search lists only elements that can be a starting point; the All mode lists every element it draws.
+- `examples/start-and-links.html` shows `startIri`, `linkIris` and `explore()`.
+
+### Fixed
+
+- Picking a starting element that shares nothing with the current drawing (from search, a list or `explore()`) stacked every card at one point. Such a drawing is now laid out from scratch; a drawing that keeps cards still leaves them where they were.
+- `onSelectionChange` was sometimes not called in the Explore mode, for example after picking from the start list, a connections row, or Back. It is now called once for each change, whatever caused it: never twice in a row with the same id, `undefined` when the selection is cleared, and never with a "+N more" group's id. It is also called with `undefined` when an `update()` fails or empties the document.
+
+### Changed
+
+- `onSelectionChange` now runs in a microtask just after the change instead of in the middle of it, so a callback may use the instance (even `explore()` or `destroy()`), and an exception it throws no longer interrupts the drawing; it is reported through `reportError`.
+- At widths below 760px the Inspector sheet opened with every drawing and could hide the starting element. It now waits for the reader to select something, fits leave out the part it covers, and closing it leaves the diagram where it is.
+
 ## [0.3.0] — 2026-12-14
 
 This release follows the triples view of the Ontology-Driven Development VS Code extension 0.9.0, and its display-language labels.
@@ -55,6 +78,7 @@ This release follows the triples view of the Ontology-Driven Development VS Code
 
 - Triples-view nodes now size to their content and wrap their label instead of using a fixed 154x54 box with `ellipsis` truncation, which is required for the folded statements to be visible.
 
+[0.4.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.4.0
 [0.3.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yaggytter/ontologyviewer/releases/tag/v0.2.0
 

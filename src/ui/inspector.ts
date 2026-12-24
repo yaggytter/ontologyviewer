@@ -28,8 +28,14 @@ export function renderRelationInspector(doc: Document, panel: HTMLElement, relat
   appendDefinitionList(doc, panel, [[messages.type, relation.kind], ["Source", source], ["Target", target], ["Cardinality", relation.cardinality], ["Provenance", relation.provenance]]);
 }
 
-export function renderTripleNodeInspector(doc: Document, panel: HTMLElement, node: OntologyNode, messages: Messages): void {
+/** `link` is the `linkIris` "Open" link, shown under the name when given. */
+export function renderTripleNodeInspector(doc: Document, panel: HTMLElement, node: OntologyNode, messages: Messages, link?: HTMLElement): void {
   appendHeading(doc, panel, node.label);
+  if (link) {
+    const row = element(doc, "p", "ov-iri-link-row");
+    row.appendChild(link);
+    panel.appendChild(row);
+  }
   if (node.kind === "literal") {
     const details: Array<[string, string]> = [
       ["Value", node.literalValue ?? ""],

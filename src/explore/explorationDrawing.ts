@@ -24,6 +24,42 @@ function cardReach(node: cytoscape.NodeSingular): number {
 }
 
 /**
+ * Whether `node`, put at `position`, would all but cover `other`: one card's
+ * middle inside the other. Cards that merely touch or overlap at the edges,
+ * as a reader may arrange them, do not count.
+ */
+function coincides(node: cytoscape.NodeSingular, position: cytoscape.Position, other: cytoscape.NodeSingular): boolean {
+  const at = other.position();
+  const halfWidth = Math.max(node.width(), other.width(), MIN_CARD_SIZE) / 2;
+  const halfHeight = Math.max(node.height(), other.height(), MIN_CARD_SIZE) / 2;
+  return Math.abs(position.x - at.x) < halfWidth && Math.abs(position.y - at.y) < halfHeight;
+}
+
+/** Floor for a card's size when telling coinciding cards apart, for nodes not measured yet. */
+const MIN_CARD_SIZE = 20;
+/** Turns tried per ring size, and ring sizes tried, before giving up on a free ring. */
+const RING_TURNS = 4;
+const RING_SIZES = 3;
+const RING_GROWTH = 0.5;
+
+/**
+ * Ring positions for `nodes` around `center` where none lands on a placed
+ * card: the ring is turned by a fraction of a slot, then enlarged, until it
+ * is free. Falls back to the plain ring.
+ */
+function freeRing(center: cytoscape.Position, nodes: readonly cytoscape.NodeSingular[], radius: number, placed: readonly cytoscape.NodeSingular[]): cytoscape.Position[] {
+  const slot = (2 * Math.PI) / Math.max(nodes.length, 1);
+  for (let size = 0; size < RING_SIZES; size++) {
+    for (let turn = 0; turn < RING_TURNS; turn++) {
+      const positions = ringPositions(center, nodes.length, radius * (1 + size * RING_GROWTH), (slot * turn) / RING_TURNS);
+      const isFree = positions.every((position, i) => !placed.some((other) => coincides(nodes[i], position, other)));
+      if (isFree) return positions;
+    }
+  }
+  return ringPositions(center, nodes.length, radius);
+}
+
+/**
  * Places every node that has no position yet: where the reader left it
  * before (saved per page in the "explore" namespace), or on a ring around the
  * placed node it hangs off, level by level outward. The rings are sized from
@@ -43,10 +79,15 @@ function placeOnRings(
   const saved = deps.savedPositions();
   for (const [id, node] of nodesById) {
     const position = Object.hasOwn(saved, id) ? saved[id] : undefined;
-    if (!placedIds.has(id) && position) {
-      node.position({ ...position });
-      placedIds.add(id);
-    }
+    if (placedIds.has(id) || !position) continue;
+    // Saved positions from separate drawings can coincide; such a card goes on a ring instead.
+    const taken = [...placedIds].some((placedId) => {
+      const other = nodesById.get(placedId);
+      return other !== undefined && coincides(node, position, other);
+    });
+    if (taken) continue;
+    node.position({ ...position });
+    placedIds.add(id);
   }
 
   const ringed = new Set<string>();
@@ -62,7 +103,8 @@ function placeOnRings(
       const anchor = nodesById.get(anchorId);
       if (!anchor) return;
       const radius = ringRadius(cardReach(anchor), nodes.map(cardReach));
-      ringPositions({ ...anchor.position() }, nodes.length, radius).forEach((position, i) => {
+      const placed = [...placedIds].flatMap((id) => nodesById.get(id) ?? []);
+      freeRing({ ...anchor.position() }, nodes, radius, placed).forEach((position, i) => {
         nodes[i].position(position);
         placedIds.add(nodes[i].id());
         ringed.add(nodes[i].id());
@@ -130,15 +172,17 @@ function placeNewNodes(
  */
 export function drawExploration(instance: cytoscape.Core, isInitial: boolean, deps: ExplorationDrawingDeps): void {
   const elements = explorationElements(deps.view, { groupLabel: deps.groupLabel });
-  const existingIds = new Set(instance.nodes().map((n) => n.id()));
-  if (isInitial || existingIds.size === 0) {
+  const nextIds = new Set(elements.map((e) => e.data.id as string));
+  // A new root can share nothing with the drawing; then there is no drawn node
+  // to place the new ones around, and this is a first drawing again.
+  const keepsNodes = instance.nodes().toArray().some((n) => nextIds.has(n.id()));
+  if (isInitial || !keepsNodes) {
     instance.elements().remove();
     instance.add(elements);
     layoutRings(instance, elements, deps);
     return;
   }
 
-  const nextIds = new Set(elements.map((e) => e.data.id as string));
   instance.elements().filter((e) => !nextIds.has(e.id())).remove();
   const keptIds = new Set(instance.nodes().map((n) => n.id()));
   for (const element of elements) {

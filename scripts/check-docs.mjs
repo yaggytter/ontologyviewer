@@ -15,7 +15,7 @@ for (const file of markdown) {
   }
 }
 for (const required of [
-  "examples/basic.html", "examples/index.html", "examples/multiple-viewers.html", "examples/programmatic-api.html", "examples/raw-turtle.html", "examples/strict-csp.html",
+  "examples/basic.html", "examples/index.html", "examples/multiple-viewers.html", "examples/programmatic-api.html", "examples/raw-turtle.html", "examples/start-and-links.html", "examples/strict-csp.html",
   "docs/API.md", "docs/GETTING_STARTED.md", "docs/CUSTOMIZATION.md", "docs/TROUBLESHOOTING.md", "docs/PUBLISHING.md",
 ]) {
   if (!existsSync(join(root, required))) errors.push(`missing ${required}`);

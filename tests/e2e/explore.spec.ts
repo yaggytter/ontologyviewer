@@ -160,6 +160,31 @@ test("the toolbar search roots the exploration", async ({ page }) => {
   await expect.poll(async () => (await readGraph(root)).rootId).toBe(`${P}Person`);
 });
 
+test("the triples search finds individual elements, roots them in Explore and focuses them in All", async ({ page }) => {
+  const root = viewer(page);
+  await expect(root.locator(".ov-search")).toHaveAttribute("placeholder", "Search classes, relations, elements…");
+  await root.locator(".ov-search").fill("Carol");
+  const hit = root.locator(".ov-search-item").first();
+  await expect(hit).toContainText("Carol");
+  await expect(hit.locator(".ov-search-meta")).toHaveText("Person");
+  await hit.click();
+  await expect.poll(async () => (await readGraph(root)).rootId).toBe(`${P}carol`);
+
+  await root.locator(".ov-btn-all").click();
+  await root.locator(".ov-search").fill("Dave");
+  await root.locator(".ov-search-item").first().click();
+  const focused = await root.locator(".ov-graph").evaluate((element, id) => {
+    const cy = Reflect.get(element, "_cyreg").cy;
+    return { selected: cy.$(":selected").map((n: { id(): string }) => n.id()), dimmedDave: cy.getElementById(id).hasClass("dimmed"), dimmedSome: cy.$(".dimmed").length > 0 };
+  }, `${P}dave`);
+  expect(focused).toEqual({ selected: [`${P}dave`], dimmedDave: false, dimmedSome: true });
+
+  await root.locator(".ov-btn-schema").click();
+  await expect(root.locator(".ov-search")).toHaveAttribute("placeholder", "Search classes, relations, properties…");
+  await root.locator(".ov-search").fill("Carol");
+  await expect(root.locator(".ov-search-empty")).toBeVisible();
+});
+
 test("All draws every triple and Explore comes back where it was", async ({ page }) => {
   const root = viewer(page);
   await startFrom(root, "Alice");
@@ -257,4 +282,36 @@ test("Enter on the legend toggles it instead of expanding a node", async ({ page
   await page.keyboard.press("Enter");
   await expect(root.locator(".ov-legend")).toHaveAttribute("open", "");
   expect((await readGraph(root)).ids).not.toContain(`${P}dave`);
+});
+
+test("every way of selecting a node in the Explore mode reports it once", async ({ page }) => {
+  const root = viewer(page);
+  const seen = () => page.evaluate(() => (window as unknown as { selections: Array<string | null> }).selections);
+  const click = async (id: string) => {
+    const spot = await root.locator(".ov-graph").evaluate((element, nodeId) => {
+      const cy = Reflect.get(element, "_cyreg").cy;
+      cy.center(cy.getElementById(nodeId));
+      const { x, y } = cy.getElementById(nodeId).renderedPosition();
+      const box = element.getBoundingClientRect();
+      return { x: box.x + x, y: box.y + y };
+    }, id);
+    await page.mouse.click(spot.x, spot.y);
+  };
+  await startFrom(root, "Alice");
+  expect(await seen()).toEqual([`${P}alice`]);
+  await click(`${P}bob`); // has a hidden neighbor: the click also expands
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`]);
+  await click(`${P}carol`); // nothing hidden
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`]);
+
+  // The connections list, the start list, Back, and an empty spot on the canvas.
+  await root.locator(".ov-inspector .ov-exploration-item", { hasText: "Alice" }).first().click();
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`]);
+  await root.locator(".ov-btn-start").click();
+  await startFrom(root, "Hub");
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`, `${P}hub`]);
+  await root.locator(".ov-btn-back").click();
+  await expect.poll(seen).toEqual([`${P}alice`, `${P}bob`, `${P}carol`, `${P}alice`, `${P}hub`, null]);
+  await root.locator(".ov-graph").click({ position: { x: 8, y: 8 } });
+  expect(await seen()).toHaveLength(6);
 });

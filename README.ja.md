@@ -19,7 +19,7 @@ Webページ内のTurtleを、読み取り専用の **Schema** 図と **Triples*
 </script>
 
 <script type="module">
-  import ontologyviewer from "https://cdn.jsdelivr.net/npm/ontologyviewer@0.3.0/dist/ontologyviewer.esm.min.mjs";
+  import ontologyviewer from "https://cdn.jsdelivr.net/npm/ontologyviewer@0.4.0/dist/ontologyviewer.esm.min.mjs";
   ontologyviewer.initialize({ startOnLoad: true });
 </script>
 ```
@@ -28,12 +28,12 @@ Webページ内のTurtleを、読み取り専用の **Schema** 図と **Triples*
 
 `examples/` のHTMLをFinderなどから直接開かないでください。ブラウザのES Moduleは `file:` URLでCORSブロックされます。`npm run examples` を実行し、`http://127.0.0.1:4173/examples/index.html` を開いてください。直開きや `dist/` 未生成時には、example画面に起動手順が表示されます。
 
-再現性を重視するページでは完全なバージョン（`@0.3.0`）を固定してください。`@10` のようなmajor指定は互換更新に追従できますが、配信内容は将来変化します。
+再現性を重視するページでは完全なバージョン（`@0.4.0`）を固定してください。`@10` のようなmajor指定は互換更新に追従できますが、配信内容は将来変化します。
 
 ## npmから利用
 
 ```bash
-npm install --save-exact ontologyviewer@0.3.0
+npm install --save-exact ontologyviewer@0.4.0
 ```
 
 ```ts
@@ -52,7 +52,9 @@ await manager.ready;
 - datatype property、アイコン、色指定、cardinality、推論関係、統計、凡例、読み取り専用Inspectorを備えたSchemaカード。
 - Triples表示は、起点から探索する表示が既定です。つながりの多い順に起点の候補を出し、選んだ要素（ツールバーの検索結果も可）と、辺1本でつながる要素を描きます。ノードをクリックするか、選んで Enter を押すと、その先を広げます。**戻る**、Backspace、Alt+← で直前の操作を取り消せます。リテラルと標準語彙の値は主語のカードに行として書き、`rdf:type` は型の札にします。同じ述語の辺が8本を超えると「ほか N 件」にまとめ、`rdfs:domain`／`range`／`subClassOf`／`subPropertyOf` の辺は **スキーマの文** をオンにするまで描きません。インスペクターには選んだノードのつながりを述語ごとに並べるので、キーボードだけでも探索できます。
 - **すべて** にすると、パースしたトリプルを全部描きます。最初からこの表示にするには `triplesMode: "all"` または `data-triples-mode="all"` を指定します。
-- 検索、近傍focus、pan、zoom、fit、fCoSE/Dagre、node移動、PNG出力。
+- `startIri`／`data-start-iri` で、探索を始める要素を指定できます。あとから `instance.explore(iri)` で起点を移すこともできます。探索の表示では、**戻る** で前の起点に戻れます。
+- IRI が http(s) の URL の要素に「開く」リンクを出せます（`linkIris`／`data-link-iris`、既定はオフ）。読む人が押したときだけ、新しいタブで開きます。
+- 検索（Triples表示では、個々の要素も名前や IRI で探せます）、近傍focus、pan、zoom、fit、fCoSE/Dagre、node移動、PNG出力。
 - 言語タグ付きのラベルとコメント（`rdfs:label "Component"@en, "部品"@ja`）は、ビューワーの言語に合うものを表示します。`locale` を指定すればその言語、`auto` ならブラウザーの言語です。言語タグのない文書の表示は変わりません。
 - 1ページ内の複数Viewerを完全に分離。
 - 英語・日本語UIとlight/darkテーマの自動追従。
@@ -73,6 +75,8 @@ await manager.ready;
   data-layout="dagre"
   data-default-view="schema"
   data-triples-mode="explore"
+  data-start-iri="https://example.org/harbor-market#vendor-ana"
+  data-link-iris
   data-base-iri="https://example.org/base/"
   data-storage-key="harbor-market"
 >...</script>
@@ -88,6 +92,8 @@ const instance = ontologyviewer.render(source, {
   baseIri: "https://example.org/base/",
   defaultView: "schema",
   triplesMode: "explore", // すべて描くなら "all"
+  startIri: "https://example.org/harbor-market#vendor-ana", // 省略すると起点の一覧
+  linkIris: false, // true で http(s) の IRI に「開く」リンク
   layout: "fcose",
   storageKey: "example-layout", // 省略すると保存しない
   onError(error) {
@@ -99,6 +105,7 @@ await instance.update(nextTurtle);
 instance.fit();
 instance.runLayout("dagre");
 const png: Blob = await instance.exportPng();
+instance.explore("https://example.org/harbor-market#stall-7"); // 文書にない IRI なら false
 instance.destroy();
 ```
 
@@ -112,13 +119,13 @@ inline `<style>` が許可されない場合は自動注入を止め、CSSを明
 
 ```html
 <link rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/ontologyviewer@0.3.0/dist/ontologyviewer.css"
+      href="https://cdn.jsdelivr.net/npm/ontologyviewer@0.4.0/dist/ontologyviewer.css"
       data-ontologyviewer-styles>
 <script type="module" src="/assets/start-ontologyviewer.mjs"></script>
 ```
 
 ```js
-import ontologyviewer from "https://cdn.jsdelivr.net/npm/ontologyviewer@0.3.0/dist/ontologyviewer.esm.min.mjs";
+import ontologyviewer from "https://cdn.jsdelivr.net/npm/ontologyviewer@0.4.0/dist/ontologyviewer.esm.min.mjs";
 ontologyviewer.initialize({ startOnLoad: true, injectStyles: false });
 ```
 

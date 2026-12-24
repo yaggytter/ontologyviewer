@@ -162,13 +162,14 @@ test("example index links to every demo", async ({ page }) => {
   await page.goto("/examples/index.html");
   const links = page.locator("[data-example-links] a");
 
-  await expect(links).toHaveCount(5);
+  await expect(links).toHaveCount(6);
   expect(await links.evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute("href")))).toEqual([
     "./basic.html",
     "./multiple-viewers.html",
     "./programmatic-api.html",
     "./strict-csp.html",
     "./raw-turtle.html",
+    "./start-and-links.html",
   ]);
 });
 
@@ -220,6 +221,20 @@ test("raw Turtle script example accepts unescaped angle brackets", async ({ page
   const source = page.locator('script[type="text/turtle"].ontologyviewer');
   await expect(source).toHaveCount(1);
   expect(await source.textContent()).toContain("<http://example.org/vehicles#>");
+});
+
+test("start-and-links example starts from the reading list, links it, and explores on request", async ({ page }) => {
+  await page.goto("/examples/start-and-links.html");
+  await expect(page.locator("html")).toHaveAttribute("data-example-ready", "true");
+  const root = page.locator(".ontologyviewer-root");
+  await expect(root.getByRole("link", { name: "Open Ontology reading list in a new tab" })).toHaveAttribute("href", "https://example.org/reading-list");
+  await page.getByRole("button", { name: "Explore the SHACL topic" }).click();
+  await expect(root.locator(".ov-inspector .ov-exploration-title")).toHaveText("SHACL");
+  await expect(root.locator(".ov-iri-link")).toHaveCount(0);
+  await root.locator(".ov-btn-back").click();
+  await expect.poll(() => root.locator(".ov-graph").evaluate((graph) => Reflect.get(graph, "_cyreg").cy.nodes(".root").map((n: { id(): string }) => n.id()))).toEqual(["https://example.org/reading-list"]);
+  const results = await new AxeBuilder({ page }).include(".ontologyviewer-root").analyze();
+  expect(results.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious").map((violation) => violation.id)).toEqual([]);
 });
 
 test("example server root redirects to a working index", async ({ page }) => {

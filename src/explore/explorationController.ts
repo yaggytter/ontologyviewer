@@ -9,6 +9,7 @@ import {
   exploreView,
   neighborGroups,
   type ExplorationIndex,
+  type ExploredNode,
   type ExploredView,
 } from "./exploreTriples";
 import {
@@ -39,6 +40,12 @@ export interface ExplorationControllerDeps {
   onModeChange: () => void;
   /** The exploration moved (root, expansion, back): patch the drawing. */
   onExplorationChange: () => void;
+  /** The node whose connections the Inspector lists changed, by any control. */
+  onSelectionChange?: (id: string | undefined) => void;
+  /** The `linkIris` link for an element, when the option is on. */
+  linkFor?: (node: ExploredNode) => HTMLElement | undefined;
+  /** The reader picked from the start or connections list (before the drawing moves). */
+  onReaderPick?: () => void;
 }
 
 export interface ExplorationController {
@@ -56,8 +63,18 @@ export interface ExplorationController {
   /** The node whose connections the Inspector lists. */
   selectedId: () => string | undefined;
   pickRoot: (id: string) => void;
+  /**
+   * Roots the exploration at `id` from outside the toolbar, without drawing:
+   * the viewer redraws once afterwards. `seed` (`startIri`) leaves the mode
+   * alone and no Back step; `step` (`explore()`) switches to the Explore mode
+   * and is undone by Back like a pick on screen. False, changing nothing,
+   * when `id` cannot be drawn.
+   */
+  goTo: (id: string, how: "seed" | "step") => boolean;
   /** A toolbar search hit: roots the first of `ids` that can be explored, or opens the start list filtered by `label`. */
   rootFromSearch: (ids: readonly string[], label: string) => void;
+  /** Whether `id` can be the starting element. */
+  canRoot: (id: string) => boolean;
   expand: (id: string) => void;
   back: () => void;
   /** Closes the start list opened over a drawing; true when there was one to close. */
@@ -86,19 +103,34 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   let startOpen = false;
 
   const context = () => ({ view: deps.getRenderedView(), triplesMode });
+
+  /** Every change of the selected node goes through here, so it is reported once. */
+  const setSelected = (id: string | undefined): void => {
+    if (id === selectedId) return;
+    selectedId = id;
+    deps.onSelectionChange?.(id);
+  };
+  /** `id` if the drawing shows it, else nothing: a selection must be on screen. */
+  const drawnOrNothing = (id: string | undefined): string | undefined =>
+    id && currentView.nodes.some((n) => n.id === id) ? id : undefined;
   const isExploring = (): boolean => deps.getRenderedView() === "triples" && triplesMode === "explore";
 
   const reindex = (): void => {
     index = buildExplorationIndex(graph, { showSchemaStatements });
     currentView = exploreView(index, session.current);
-    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+    setSelected(drawnOrNothing(selectedId));
   };
 
-  const apply = (outcome: ExplorationOutcome): void => {
+  /**
+   * Moves to the outcome's state. `nextSelected` is the node the step selects
+   * (a new root); the selection changes once, straight to it, so a host is
+   * not told "nothing" in between.
+   */
+  const apply = (outcome: ExplorationOutcome, nextSelected = selectedId): void => {
     if (!outcome.ok || outcome.session === session) return;
     session = outcome.session;
     currentView = exploreView(index, session.current);
-    if (selectedId && !currentView.nodes.some((n) => n.id === selectedId)) selectedId = undefined;
+    setSelected(drawnOrNothing(nextSelected));
     deps.onExplorationChange();
     refreshChrome();
   };
@@ -115,18 +147,19 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   const pickRoot = (id: string): void => {
     const outcome = setExplorationRoot(session, context(), id, (candidate) => index.nodes.has(candidate));
     if (!outcome.ok) return;
-    selectedId = id;
     startOpen = false;
     if (outcome.session === session) {
       // Same root, nothing to undo: still bring the canvas selection along.
+      setSelected(id);
       deps.onExplorationChange();
     } else {
-      apply(outcome);
+      apply(outcome, id);
     }
     refreshChrome();
   };
 
   const pickRootFromList = (id: string): void => {
+    deps.onReaderPick?.();
     pickRoot(id);
     focusList();
   };
@@ -143,7 +176,8 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
 
   /** Expanding from the connections list also selects the node, so its list follows. */
   const expandFromList = (id: string): void => {
-    if (!id.startsWith(GROUP_ID_PREFIX)) selectedId = id;
+    deps.onReaderPick?.();
+    if (!id.startsWith(GROUP_ID_PREFIX)) setSelected(id);
     expand(id);
     renderSide();
     focusList();
@@ -177,7 +211,7 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
       messages,
       node,
       node ? neighborGroups(index, node.id) : [],
-      { onPickRoot: pickRootFromList, onExpand: expandFromList },
+      { onPickRoot: pickRootFromList, onExpand: expandFromList, linkFor: deps.linkFor },
       {
         neighbor: (id) => currentView.nodes.find((n) => n.id === id),
         collapsedCount: (id) => currentView.groups.find((g) => g.id === id)?.count ?? 0,
@@ -214,7 +248,9 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
   const setMode = (mode: TriplesMode): void => {
     if (mode === triplesMode) return;
     triplesMode = mode;
-    selectedId = undefined;
+    // Leaving the Explore mode clears the selection; returning finds none,
+    // except a startIri root seeded while another mode was on screen.
+    setSelected(mode === "explore" ? drawnOrNothing(selectedId) : undefined);
     startOpen = false;
     deps.onModeChange();
     refreshChrome();
@@ -248,11 +284,27 @@ export function createExplorationController(deps: ExplorationControllerDeps): Ex
     isExplorable: (id) => index.nodes.has(id),
     view: () => currentView,
     select(id: string | undefined): void {
-      selectedId = id;
+      setSelected(id);
       if (isExploring()) renderSide();
     },
     selectedId: () => selectedId,
     pickRoot,
+    goTo(id: string, how: "seed" | "step"): boolean {
+      if (!index.nodes.has(id)) return false;
+      if (how === "step") triplesMode = "explore";
+      startOpen = false;
+      const root = { rootId: id, expandedIds: [], revealedGroupIds: [] };
+      if (how === "seed") {
+        session = { current: root, history: [] };
+      } else {
+        const outcome = setExplorationRoot(session, { view: "triples", triplesMode }, id, (candidate) => index.nodes.has(candidate));
+        if (outcome.ok) session = outcome.session;
+      }
+      currentView = exploreView(index, session.current);
+      setSelected(id);
+      return true;
+    },
+    canRoot: (id: string) => index.nodes.has(id),
     rootFromSearch(ids: readonly string[], label: string): void {
       const target = ids.find((id) => index.nodes.has(id));
       if (target) {

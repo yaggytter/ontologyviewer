@@ -240,6 +240,9 @@
 .ontologyviewer-root .ov-inspector ul { margin: 5px 0; padding-left: 20px; }
 .ontologyviewer-root .ov-inspector-empty { color: var(--ov-muted); text-align: center; }
 .ontologyviewer-root .ov-inspector-desc { color: var(--ov-muted); }
+.ontologyviewer-root .ov-iri-link-row { margin: -4px 0 8px; }
+.ontologyviewer-root .ov-iri-link { color: inherit; font-size: 13px; text-decoration: underline; }
+.ontologyviewer-root .ov-iri-link::after { content: " \2197"; }
 .ontologyviewer-root .ov-prop-list { list-style: none; padding: 0 !important; }
 .ontologyviewer-root .ov-prop-list li { padding: 3px 0; border-bottom: 1px solid var(--ov-border); }
 .ontologyviewer-root .ov-footer {
@@ -314,6 +317,8 @@
     box-shadow: 0 -8px 24px rgb(0 0 0 / 22%);
   }
   .ontologyviewer-root .ov-inspector-close { display: block; }
+  /* Collapsed until the reader selects something; a wide root ignores it. */
+  .ontologyviewer-root .ov-inspector.ov-inspector-collapsed { display: none; }
   .ontologyviewer-root .ov-search-dropdown { top: 92px; left: 10px; width: calc(100% - 20px); }
   .ontologyviewer-root .ov-footer { align-items: flex-start; }
 }
