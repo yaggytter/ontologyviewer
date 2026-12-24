@@ -166,13 +166,23 @@ export function createViewer(
     },
     explore(iri: string): boolean {
       ensureAlive();
-      if (status !== "ready" || typeof iri !== "string" || !exploration.goTo(iri, "step")) return false;
-      currentView = "triples";
+      if (status !== "ready" || typeof iri !== "string") return false;
+      // Already exploring: patch the drawing like a pick on screen, so the cards
+      // the new root keeps stay put. Otherwise switch views and draw afresh.
+      const patch = exploration.isExploring() && cy !== undefined;
+      if (!exploration.goTo(iri, "step")) return false;
       // The host asked, not the reader: keep the narrow sheet off the drawing.
       sheet.collapse();
-      clearInspector();
-      renderGraph();
-      updateViewButtons();
+      if (patch) {
+        drawExplorationNow(false);
+        selectOnCanvas(exploration.selectedId());
+        exploration.refreshChrome();
+      } else {
+        currentView = "triples";
+        clearInspector();
+        renderGraph();
+        updateViewButtons();
+      }
       updateStats();
       return true;
     },
@@ -415,9 +425,11 @@ export function createViewer(
   function fitTo(core: cytoscape.Core, elements: cytoscape.CollectionReturnValue, padding: number, readable = true): void {
     if (elements.empty()) return;
     core.viewport(fitViewportFor(core, elements, padding, readable));
+    const selected = core.nodes(":selected").first();
+    if (selected.nonempty()) revealAboveSheet(selected.id());
   }
 
-  /** Pans a selected card up out from under the narrow Inspector sheet; the zoom stays. */
+  /** Pans a selected card into the part of the canvas the narrow Inspector sheet leaves; the zoom stays. */
   function revealAboveSheet(id: string): void {
     const node = cy?.getElementById(id);
     if (!cy || !node || node.empty()) return;

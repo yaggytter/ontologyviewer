@@ -82,11 +82,17 @@ describe("fitViewport", () => {
 
 describe("revealOffset", () => {
   it("leaves a card that is already above the cover alone", () => {
-    expect(revealOffset({ top: 10, bottom: 60 }, 200, 12)).toBe(0);
+    expect(revealOffset({ top: 20, bottom: 60 }, 200, 12)).toBe(0);
   });
 
   it("lifts a covered card to just above the cover", () => {
     expect(revealOffset({ top: 150, bottom: 230 }, 200, 12)).toBe(-42);
+  });
+
+  it("lowers a card cut off at the top, as far as the cover allows", () => {
+    expect(revealOffset({ top: -30, bottom: 20 }, 200, 12)).toBe(42);
+    expect(revealOffset({ top: -30, bottom: 170 }, 200, 12)).toBe(18);
+    expect(revealOffset({ top: -30, bottom: 190 }, 200, 12)).toBe(0);
   });
 
   it("never lifts a card's top past the top of the canvas", () => {

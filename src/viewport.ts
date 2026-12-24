@@ -59,12 +59,20 @@ export function fitViewport(request: FitRequest): { zoom: number; pan: { x: numb
 }
 
 /**
- * Vertical pan (≤ 0) that lifts a card above a cover starting at
- * `visibleBottom`, without pushing its top past the canvas's top edge.
+ * Vertical pan that brings a card into the strip between the canvas's top
+ * edge and a cover starting at `visibleBottom`: up from under the cover, or
+ * down from past the top, without pushing it out the other side.
  */
 export function revealOffset(card: { top: number; bottom: number }, visibleBottom: number, padding: number): number {
-  const needed = card.bottom + padding - visibleBottom;
-  if (needed <= 0) return 0;
-  const lift = Math.min(needed, card.top - padding);
-  return lift > 0 ? -lift : 0;
+  const below = card.bottom + padding - visibleBottom;
+  if (below > 0) {
+    const lift = Math.min(below, card.top - padding);
+    return lift > 0 ? -lift : 0;
+  }
+  const above = padding - card.top;
+  if (above > 0) {
+    const lower = Math.min(above, -below);
+    return lower > 0 ? lower : 0;
+  }
+  return 0;
 }

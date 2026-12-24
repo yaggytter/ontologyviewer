@@ -211,3 +211,37 @@ test.describe("linkIris", () => {
     await expect(root.locator(".ov-iri-link")).toHaveCount(0);
   });
 });
+
+test.describe("explore() while exploring", () => {
+  function modelPositions(root: Locator): Promise<Record<string, { x: number; y: number }>> {
+    return root.locator(".ov-graph").evaluate((element) => {
+      const cy = Reflect.get(element, "_cyreg").cy;
+      return Object.fromEntries(cy.nodes().map((n: { id(): string; position(): { x: number; y: number } }) => [n.id(), { ...n.position() }]));
+    });
+  }
+
+  test("keeps the cards the new root shares with the drawing where they were", async ({ page }) => {
+    await open(page);
+    const root = viewer(page, "start");
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(ARTICLE);
+    const before = await modelPositions(root);
+    expect(await page.evaluate((iri) => (window as unknown as { embed: { instance(id: string): { explore(iri: string): boolean } } }).embed.instance("start").explore(iri), `${KG}owl`)).toBe(true);
+    await expect.poll(async () => (await drawn(root)).rootId).toBe(`${KG}owl`);
+    await expect.poll(async () => (await drawn(root)).ids).toContain("https://example.org/blog/owl-intro");
+    const after = await modelPositions(root);
+    for (const id of [ARTICLE, `${KG}owl`]) {
+      expect(after[id].x).toBeCloseTo(before[id].x, 3);
+      expect(after[id].y).toBeCloseTo(before[id].y, 3);
+    }
+  });
+
+  test("from the start list, Back returns to the start list", async ({ page }) => {
+    await open(page);
+    const root = viewer(page, "missing");
+    await expect(root.locator(".ov-exploration-start")).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { embed: { instance(id: string): { explore(iri: string): boolean } } }).embed.instance("missing").explore("https://example.org/kg#a"))).toBe(true);
+    await expect(root.locator(".ov-exploration-start")).toBeHidden();
+    await root.locator(".ov-btn-back").click();
+    await expect(root.locator(".ov-exploration-start")).toBeVisible();
+  });
+});
